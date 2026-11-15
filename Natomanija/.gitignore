@@ -37,3 +37,15 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+
+# Local Intellij settings
+/.idea/
+
+# Local environment settings
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
