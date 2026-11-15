@@ -51,7 +51,7 @@ public class LibraryIsolationTest {
     }
 
     @Test
-    @Transactional //leidzia keisti DB duomenis
+    @Transactional //po testo transakcija atuomatiskai atsaukiama
     void userBCannotRenameUserASong() {
         User userA = userRepository.findByEmail("demo-a@example.com")
                 .orElseThrow();

@@ -68,3 +68,53 @@ keyForm.addEventListener('submit', async event => {
         keyResult.textContent = 'Klaida: Nepavyko susisiekti su serveriu:<';
     }
 })
+
+// Bibliotekos logika
+const libraryForm = document.getElementById('library-form');
+const profileSelect = document.getElementById('demo-profile');
+const librarySubmit = document.getElementById('library-submit');
+const libraryStatus = document.getElementById('library-status');
+const songList = document.getElementById('songs-list');
+
+libraryForm.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    librarySubmit.disabled = true;
+    profileSelect.disabled = true;
+    songList.replaceChildren();
+    libraryStatus.textContent = 'Biblioteka atidaroma...';
+
+    try {
+        const selectResponse = await fetch("/api/select-user", {
+            method: 'POST',
+            body: new URLSearchParams({profile: profileSelect.value})
+        });
+        if(!selectResponse.ok){
+            throw new Error('Nepavyko gauti bibliotekos:(');
+        }
+
+        const userMessage = await selectResponse.text();
+        const libraryResponse = await fetch("/api/songs");
+
+        if(!libraryResponse.ok){
+            throw new Error('Nepavyko gauti bibliotekos:(');
+        }
+
+        const songs = await libraryResponse.json();
+        for (const song of songs){
+            const item = document.createElement('li');
+
+            item.textContent = `${song.title} - ${song.artist}. ` + `Tonacija: ${song.originalKey}. ` +
+                `Akordai: ${song.progression}`;
+            songList.appendChild(item);
+        }
+
+        libraryStatus.textContent = songs.length === 0 ? `${userMessage}. Biblioteka tuščia.` : userMessage;
+
+    } catch (error) {
+        libraryStatus.textContent = error.message;
+    } finally {
+        librarySubmit.disabled = false;
+        profileSelect.disabled = false;
+    }
+})

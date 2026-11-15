@@ -36,6 +36,28 @@
     </form>
     <p id="key-result" aria-live="polite"></p>
 
+    <section>
+        <h2>Mano biblioteka</h2>
+
+        <form id="library-form">
+            <label for="demo-profile">Demonstracinis naudotojas</label>
+            <select id="demo-profile" name="profile">
+                <option value="A">Naudotojas A</option>
+                <option value="B">Naudotojas B</option>
+            </select>
+
+            <button id="library-submit" type="submit">
+                Atidaryti biblioteką
+            </button>
+        </form>
+
+        <p id="library-status" aria-live="polite">
+            Pasirink naudotoją ir atidaryk biblioteką.
+        </p>
+
+        <ul id="song-list"></ul>
+    </section>
+
 <script src="app.js"></script>
 </body>
 </html>
