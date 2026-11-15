@@ -1,90 +1,102 @@
 <!DOCTYPE html>
 <html lang="lt">
 <head>
-    <link rel="stylesheet" href="style.css">
     <meta charset="UTF-8">
-    <title> Natomanija </title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="style.css">
+    <title>Natomanija</title>
 </head>
 <body>
-    <h1> Natomanija </h1>
-    <h3> Transponavimas per poslinkį </h3>
-    <form id="transpose-form">
-        <label for="progression">Akordų seka:</label>
-        <textarea id="progression" name="progression" required>C Am F G</textarea>
+    <header class="page-header">
+        <h1>Natomanija</h1>
+        <p>Jūsų kūriniai, akordai ir transponavimo modulis.</p>
+    </header>
 
-        <label for="steps">Poslinkis pustoniais:</label>
-        <button type="button" id="minus">-</button>
-        <input id="steps" name="steps" type="number" value="0" required>
-        <button type="button" id="plus">+</button>
+    <main>
+        <div class="transposition-grid">
+            <section class="panel">
+                <h2>Transponavimas per poslinkį</h2>
+                <form id="transpose-form">
+                    <div class="field">
+                        <label for="progression">Akordų seka</label>
+                        <textarea id="progression" name="progression" required>C Am F G</textarea>
+                    </div>
+                    <div class="field">
+                        <label for="steps">Poslinkis pustoniais</label>
+                        <div class="stepper">
+                            <button type="button" id="minus" aria-label="Sumažinti poslinkį">−</button>
+                            <input id="steps" name="steps" type="number" value="0" required>
+                            <button type="button" id="plus" aria-label="Padidinti poslinkį">+</button>
+                        </div>
+                    </div>
+                    <button type="submit">Transponuoti</button>
+                </form>
+                <p id="result" class="result-box" aria-live="polite"></p>
+            </section>
 
-        <button type="submit">Transponuoti</button>
-    </form>
-    <p id="result" aria-live="polite"></p>
+            <section class="panel">
+                <h2>Transponavimas pagal tonaciją</h2>
+                <form id="transpose-by-key-form">
+                    <div class="key-fields">
+                        <div class="field">
+                            <label for="startKey">Pradinė tonacija</label>
+                            <input id="startKey" name="startKey" value="C" required>
+                        </div>
+                        <div class="field">
+                            <label for="endKey">Tikslinė tonacija</label>
+                            <input id="endKey" name="endKey" value="A" required>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="key-progression">Akordų seka</label>
+                        <textarea id="key-progression" name="progression" required>C Am F G</textarea>
+                    </div>
+                    <button type="submit">Transponuoti į pasirinktą tonaciją</button>
+                </form>
+                <p id="key-result" class="result-box" aria-live="polite"></p>
+            </section>
+        </div>
 
-    <h3> - </h3>
-    <h3> Transponavimas pagal tonaciją </h3>
-    <form id="transpose-by-key-form">
-        <label for="startKey"> Pradinė tonacija </label>
-        <input id="startKey" name="startKey" value="C" required>
+        <section class="panel">
+            <h2>Mano biblioteka</h2>
+            <form id="library-form" class="library-picker">
+                <div class="field">
+                    <label for="demo-profile">Demonstracinis naudotojas</label>
+                    <select id="demo-profile" name="profile">
+                        <option value="A">Naudotojas A</option>
+                        <option value="B">Naudotojas B</option>
+                    </select>
+                </div>
+                <button id="library-submit" type="submit">Atidaryti biblioteką</button>
+            </form>
+            <p id="library-status" class="status" aria-live="polite">Pasirinkite naudotoją ir atidarykite biblioteką.</p>
 
-        <label for="endKey"> Tikslinė tonacija </label>
-        <input id="endKey" name="endKey" value="A" required>
-
-        <label for="key-progression"> Akordų seka </label>
-        <textarea id="key-progression" name="progression" required> C Am F G</textarea>
-
-        <button type="submit">Transponuoti</button>
-    </form>
-    <p id="key-result" aria-live="polite"></p>
-
-    <section>
-        <h3> - </h3>
-        <h2>Mano biblioteka</h2>
-
-        <form id="library-form">
-            <label for="demo-profile">Demonstracinis naudotojas</label>
-            <select id="demo-profile" name="profile">
-                <option value="A">Naudotojas A</option>
-                <option value="B">Naudotojas B</option>
-            </select>
-
-            <button id="library-submit" type="submit">
-                Atidaryti biblioteką
-            </button>
-        </form>
-
-        <p id="library-status" aria-live="polite">
-            Pasirink naudotoją ir atidaryk biblioteką.
-        </p>
-
-        <form id="add-song-form">
-            <fieldset id="new-song-fields" disabled>
-                <legend>Pridėti kūrinį</legend>
-
-                <label for="new-title">Pavadinimas</label>
-                <input id="new-title" name="title" maxlength="255" required>
-
-                <label for="new-artist">Autorius</label>
-                <input id="new-artist" name="artist" maxlength="255">
-
-                <label for="new-key">Pradinė tonacija</label>
-                <input id="new-key" name="originalKey" value="C" required>
-
-                <label for="new-progression">Akordų seka</label>
-                <textarea id="new-progression"
-                          name="progression"
-                          maxlength="255"
-                          required></textarea>
-
-                <button type="submit">Pridėti kūrinį</button>
-            </fieldset>
-        </form>
-
-        <p id="add-song-status" aria-live="polite"></p>
-
-        <ul id="song-list"></ul>
-    </section>
-
-<script src="app.js"></script>
+            <form id="add-song-form">
+                <fieldset id="new-song-fields" disabled>
+                    <legend>Pridėti kūrinį</legend>
+                    <div class="field">
+                        <label for="new-title">Pavadinimas</label>
+                        <input id="new-title" name="title" maxlength="255" required>
+                    </div>
+                    <div class="field">
+                        <label for="new-artist">Autorius</label>
+                        <input id="new-artist" name="artist" maxlength="255">
+                    </div>
+                    <div class="field">
+                        <label for="new-key">Pradinė tonacija</label>
+                        <input id="new-key" name="originalKey" value="C" required>
+                    </div>
+                    <div class="field field-wide">
+                        <label for="new-progression">Akordų seka</label>
+                        <textarea id="new-progression" name="progression" maxlength="255" required></textarea>
+                    </div>
+                    <button type="submit">Pridėti kūrinį</button>
+                </fieldset>
+            </form>
+            <p id="add-song-status" class="status" aria-live="polite"></p>
+            <ul id="song-list"></ul>
+        </section>
+    </main>
+    <script src="app.js"></script>
 </body>
 </html>
