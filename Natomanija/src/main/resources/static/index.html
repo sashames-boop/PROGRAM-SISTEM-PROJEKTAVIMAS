@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="lt">
 <head>
     <link rel="stylesheet" href="style.css">
     <meta charset="UTF-8">
@@ -7,8 +7,9 @@
 </head>
 <body>
     <h1> Natomanija </h1>
+    <h3> Transponavimas per poslinkį </h3>
     <form id="transpose-form">
-        <label for="progression">Akordu seka:</label>
+        <label for="progression">Akordų seka:</label>
         <textarea id="progression" name="progression" required>C Am F G</textarea>
 
         <label for="steps">Poslinkis pustoniais:</label>
@@ -20,8 +21,8 @@
     </form>
     <p id="result" aria-live="polite"></p>
 
-
-    <h2> <> <> <> <> <> <> <> <> <> <> </h2>
+    <h3> - </h3>
+    <h3> Transponavimas pagal tonaciją </h3>
     <form id="transpose-by-key-form">
         <label for="startKey"> Pradinė tonacija </label>
         <input id="startKey" name="startKey" value="C" required>
@@ -32,11 +33,12 @@
         <label for="key-progression"> Akordų seka </label>
         <textarea id="key-progression" name="progression" required> C Am F G</textarea>
 
-        <button type="submit"> Transponuoti </button>
+        <button type="submit">Transponuoti</button>
     </form>
     <p id="key-result" aria-live="polite"></p>
 
     <section>
+        <h3> - </h3>
         <h2>Mano biblioteka</h2>
 
         <form id="library-form">
@@ -54,6 +56,31 @@
         <p id="library-status" aria-live="polite">
             Pasirink naudotoją ir atidaryk biblioteką.
         </p>
+
+        <form id="add-song-form">
+            <fieldset id="new-song-fields" disabled>
+                <legend>Pridėti kūrinį</legend>
+
+                <label for="new-title">Pavadinimas</label>
+                <input id="new-title" name="title" maxlength="255" required>
+
+                <label for="new-artist">Autorius</label>
+                <input id="new-artist" name="artist" maxlength="255">
+
+                <label for="new-key">Pradinė tonacija</label>
+                <input id="new-key" name="originalKey" value="C" required>
+
+                <label for="new-progression">Akordų seka</label>
+                <textarea id="new-progression"
+                          name="progression"
+                          maxlength="255"
+                          required></textarea>
+
+                <button type="submit">Pridėti kūrinį</button>
+            </fieldset>
+        </form>
+
+        <p id="add-song-status" aria-live="polite"></p>
 
         <ul id="song-list"></ul>
     </section>

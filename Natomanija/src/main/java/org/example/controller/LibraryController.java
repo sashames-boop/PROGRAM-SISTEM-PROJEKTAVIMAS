@@ -49,7 +49,19 @@ public class LibraryController {
         }
     }
 
+    @PostMapping("api/songs")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Song addSong(@RequestBody AddSongRequest request, HttpSession session) {
+        Long userId = userId(session);
+        try {
+            return libraryService.addSong(userId, request.title(), request.artist(), request.originalKey(), request.progression());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getLocalizedMessage());
+        }
+    }
+
     public record RenameSongRequest(String title) {}
+    public record AddSongRequest(String title, String artist, String originalKey, String progression) {}
 
     private Long userId(HttpSession session) {
         Long userId = (Long) session.getAttribute("userId");

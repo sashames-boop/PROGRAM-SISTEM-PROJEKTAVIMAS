@@ -74,10 +74,17 @@ const libraryForm = document.getElementById('library-form');
 const profileSelect = document.getElementById('demo-profile');
 const librarySubmit = document.getElementById('library-submit');
 const libraryStatus = document.getElementById('library-status');
-const songList = document.getElementById('songs-list');
+const songList = document.getElementById('song-list');
+const newSongForm = document.getElementById('add-song-form');
+const newSongFields = document.getElementById('new-song-fields');
+const addSongStatus = document.getElementById('add-song-status');
 
 libraryForm.addEventListener('submit', async event => {
     event.preventDefault();
+
+    newSongFields.disabled = true;
+    newSongForm.reset();
+    addSongStatus.textContent = '';
 
     librarySubmit.disabled = true;
     profileSelect.disabled = true;
@@ -85,7 +92,7 @@ libraryForm.addEventListener('submit', async event => {
     libraryStatus.textContent = 'Biblioteka atidaroma...';
 
     try {
-        const selectResponse = await fetch("/api/select-user", {
+        const selectResponse = await fetch("/api/demo/select-user", {
             method: 'POST',
             body: new URLSearchParams({profile: profileSelect.value})
         });
@@ -102,15 +109,11 @@ libraryForm.addEventListener('submit', async event => {
 
         const songs = await libraryResponse.json();
         for (const song of songs){
-            const item = document.createElement('li');
-
-            item.textContent = `${song.title} - ${song.artist}. ` + `Tonacija: ${song.originalKey}. ` +
-                `Akordai: ${song.progression}`;
-            songList.appendChild(item);
+            songList.appendChild(createSongItem(song));
         }
 
         libraryStatus.textContent = songs.length === 0 ? `${userMessage}. Biblioteka tuščia.` : userMessage;
-
+        newSongFields.disabled = false;
     } catch (error) {
         libraryStatus.textContent = error.message;
     } finally {
@@ -118,3 +121,175 @@ libraryForm.addEventListener('submit', async event => {
         profileSelect.disabled = false;
     }
 })
+
+function createSongItem(song) {
+    const item = document.createElement('li');
+    const description = document.createElement('p');
+
+    description.textContent = `${song.artist}. Tonacija: ${song.originalKey}. ` +
+        `Akordai: ${song.progression}`;
+
+    const editFrom = document.createElement('form');
+    const label = document.createElement('label');
+    label.textContent = 'Pavadinimas';
+
+    const titleInput = document.createElement('input');
+    titleInput.value = song.title;
+    titleInput.required = true;
+    titleInput.maxLength = 255;
+    label.appendChild(titleInput);
+
+    const saveButton = document.createElement('button');
+    saveButton.type = 'submit';
+    saveButton.textContent = 'Išsaugoti';
+
+    const message = document.createElement('p')
+    message.setAttribute('aria-live', 'polite');
+
+    editFrom.append(label, saveButton);
+    item.append(editFrom, description, message);
+
+    editFrom.addEventListener('submit', async event => {
+        event.preventDefault();
+
+        if(!editFrom.reportValidity()) return;
+
+        const controls = [librarySubmit, profileSelect, newSongFields, ...songList.querySelectorAll('input, button')];
+
+        controls.forEach(control => {
+            control.disabled = true;
+        });
+
+        message.textContent = 'Išsaugoma...';
+
+        try {
+            const response = await fetch(`/api/songs/${song.id}/title`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({title: titleInput.value})
+            })
+
+            if(response.status === 400) {
+                message.textContent = 'Įvesk netuščią pavadinimą iki 255 simbolių.';
+                return;
+            }
+
+            if(response.status === 401 || response.status === 404) {
+                message.textContent = 'Kūrinys neprieinamas. Pabandykite iš naujo atidaryti biblioteką.';
+                return;
+            }
+
+            if(!response.ok){
+                message.textContent = 'Nepavyko išsaugoti pavadinimo';
+                return;
+            }
+
+            const updateSong = await response.json();
+            titleInput.value = updateSong.title;
+            message.textContent = 'Pavadinimas išsaugotas!';
+        } catch (error) {
+            message.textContent = 'Nepavyko susisiekti su serveriu.';
+        } finally {
+            controls.forEach(control => {
+                control.disabled = false;
+            })
+        }
+    })
+    // transponuoti daina
+    const transposeButton = document.createElement('button');
+    transposeButton.type = 'button';
+    transposeButton.textContent = 'Pasirinkite transponavimui';
+
+    transposeButton.addEventListener('click', () => {
+        document.getElementById('startKey').value = song.originalKey;
+        document.getElementById('endKey').value = song.originalKey;
+        document.getElementById('key-progression').value = song.progression;
+
+        keyResult.textContent = 'Pasirink tikslinę tonaciją ir transponuok.';
+
+        keyForm.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center'
+        });
+
+        document.getElementById('endKey').focus({
+            preventScroll: true
+        });
+    });
+
+    item.appendChild(transposeButton);
+
+    return item;
+}
+
+
+// Naujo kurinio pridejimas
+profileSelect.addEventListener('change', () => {
+    newSongFields.disabled = true;
+    songList.replaceChildren();
+    addSongStatus.textContent = '';
+    libraryStatus.textContent =
+        'Paspauskite „Atidaryti biblioteką“, kad tęstumėte.';
+});
+
+newSongForm.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    if (!newSongForm.reportValidity()) return;
+
+    const request = Object.fromEntries(new FormData(newSongForm));
+
+    const controls = [
+        librarySubmit,
+        profileSelect,
+        newSongFields,
+        ...songList.querySelectorAll('input, button')
+    ];
+
+    controls.forEach(control => {
+        control.disabled = true;
+    });
+
+    addSongStatus.textContent = 'Kūrinys pridedamas...';
+
+    try {
+        const response = await fetch('/api/songs', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(request)
+        });
+
+        if (response.status === 401) {
+            addSongStatus.textContent =
+                'Iš naujo pasirink naudotoją ir atidaryk biblioteką.';
+            return;
+        }
+
+        if (response.status === 400) {
+            addSongStatus.textContent =
+                'Patikrink tonaciją, akordus ir laukų ilgį (iki 255 simbolių).';
+            return;
+        }
+
+        if (!response.ok) {
+            addSongStatus.textContent = 'Nepavyko pridėti kūrinio.';
+            return;
+        }
+
+        const song = await response.json();
+        songList.appendChild(createSongItem(song));
+
+        newSongForm.reset();
+        libraryStatus.textContent = 'Biblioteka atnaujinta.';
+        addSongStatus.textContent = 'Kūrinys pridėtas.';
+    } catch (error) {
+        addSongStatus.textContent = 'Nepavyko susisiekti su serveriu.';
+    } finally {
+        controls.forEach(control => {
+            control.disabled = false;
+        });
+    }
+});
+
