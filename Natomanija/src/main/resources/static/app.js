@@ -1,3 +1,49 @@
+// Paskyros registracija
+const registrationForm = document.getElementById('registration-form');
+const registrationFields = document.getElementById('registration-fields');
+const registrationStatus = document.getElementById('registration-status');
+
+registrationForm.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    if (registrationFields.disabled || !registrationForm.reportValidity()) return;
+
+    const request = Object.fromEntries(new FormData(registrationForm));
+    request.instrument = request.instrument || null;
+
+    registrationFields.disabled = true;
+    registrationForm.setAttribute('aria-busy', 'true');
+    registrationStatus.dataset.state = 'pending';
+    registrationStatus.textContent = 'Paskyra kuriama...';
+
+    try {
+        const response = await fetch('/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(request)
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+            registrationStatus.dataset.state = 'error';
+            registrationStatus.textContent = data.message || 'Nepavyko sukurti paskyros.';
+            return;
+        }
+
+        registrationForm.reset();
+        registrationStatus.dataset.state = 'success';
+        registrationStatus.textContent =
+            `Paskyra sukurta: ${data.name} (${data.email}). Asmeninė erdvė „Mano biblioteka“ paruošta.`;
+    } catch (error) {
+        registrationStatus.dataset.state = 'error';
+        registrationStatus.textContent =
+            'Registracijos užklausos nepavyko užbaigti. Patikrinkite ryšį ir bandykite dar kartą.';
+    } finally {
+        registrationFields.disabled = false;
+        registrationForm.removeAttribute('aria-busy');
+    }
+});
+
 const form = document.getElementById('transpose-form');
 const steps = document.getElementById('steps');
 const result = document.getElementById('result');

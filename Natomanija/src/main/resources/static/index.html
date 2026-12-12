@@ -13,6 +13,41 @@
     </header>
 
     <main>
+        <section class="panel registration-panel">
+            <h2 id="registration-title">Sukurti paskyrą</h2>
+            <p class="form-hint">Registracija sukuria jūsų paskyrą ir asmeninę erdvę „Mano biblioteka“. Registracija automatiškai neprijungia.</p>
+            <form id="registration-form" aria-labelledby="registration-title">
+                <fieldset id="registration-fields">
+                    <div class="field">
+                        <label for="registration-name">Vardas</label>
+                        <input id="registration-name" name="name" autocomplete="name" maxlength="100" required>
+                    </div>
+                    <div class="field">
+                        <label for="registration-email">El. paštas</label>
+                        <input id="registration-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+                    </div>
+                    <div class="field">
+                        <label for="registration-password">Slaptažodis</label>
+                        <input id="registration-password" name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="registration-password-hint" required>
+                        <small id="registration-password-hint" class="form-hint">Naudokite bent 8 simbolius.</small>
+                    </div>
+                    <div class="field">
+                        <label for="registration-instrument">Instrumentas (neprivalomas)</label>
+                        <select id="registration-instrument" name="instrument">
+                            <option value="">Nepasirinktas</option>
+                            <option value="PIANO">Fortepijonas</option>
+                            <option value="FLUTE">Fleita</option>
+                            <option value="GUITAR">Gitara</option>
+                            <option value="VIOLIN">Smuikas</option>
+                            <option value="DRUMS">Būgnai</option>
+                        </select>
+                    </div>
+                    <button type="submit">Registruotis</button>
+                </fieldset>
+            </form>
+            <p id="registration-status" class="status" role="status" aria-live="polite"></p>
+        </section>
+
         <div class="transposition-grid">
             <section class="panel">
                 <h2>Transponavimas per poslinkį</h2>

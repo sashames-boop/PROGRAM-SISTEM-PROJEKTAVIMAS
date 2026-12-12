@@ -43,6 +43,21 @@ h2 { margin: 0 0 18px; font-size: 19px; }
     background: #fff;
 }
 
+.registration-panel { margin-bottom: 20px; }
+.form-hint { color: var(--muted); font-size: 14px; }
+#registration-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+#registration-fields > button { justify-self: start; }
+.status[data-state="error"] { color: #943546; }
+.status[data-state="success"] { color: #315e3d; }
+
 /* Bendras stilius formu laukeliu ir tt */
 form, .field { display: grid; gap: 14px; }
 .field { gap: 6px; }
@@ -134,4 +149,8 @@ legend { padding: 0 8px; font-weight: 600; }
 #song-list form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
 #song-list label { display: grid; gap: 6px; }
 #song-list p { font-size: 14px; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+    #registration-fields { grid-template-columns: 1fr; }
+}
 
