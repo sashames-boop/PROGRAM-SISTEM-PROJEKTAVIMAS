@@ -13,10 +13,29 @@
     </header>
 
     <main>
+        <section class="panel account-panel">
+            <h2 id="login-title">Prisijungimas</h2>
+            <form id="login-form" method="post" aria-labelledby="login-title">
+                <fieldset id="login-fields">
+                    <div class="field">
+                        <label for="login-email">El. paštas</label>
+                        <input id="login-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+                    </div>
+                    <div class="field">
+                        <label for="login-password">Slaptažodis</label>
+                        <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+                    </div>
+                    <button type="submit">Prisijungti</button>
+                </fieldset>
+            </form>
+            <p id="login-status" class="status" role="status" aria-live="polite"></p>
+            <button type="button" id="logout-button" hidden>Atsijungti</button>
+        </section>
+
         <section class="panel registration-panel">
             <h2 id="registration-title">Sukurti paskyrą</h2>
             <p class="form-hint">Registracija sukuria jūsų paskyrą ir asmeninę erdvę „Mano biblioteka“. Registracija automatiškai neprijungia.</p>
-            <form id="registration-form" aria-labelledby="registration-title">
+            <form id="registration-form" method="post" aria-labelledby="registration-title">
                 <fieldset id="registration-fields">
                     <div class="field">
                         <label for="registration-name">Vardas</label>
@@ -93,7 +112,8 @@
         </div>
 
         <section class="panel">
-            <h2>Mano biblioteka</h2>
+            <h2>Demonstracinė biblioteka</h2>
+            <p class="form-hint">Kol kas čia galima atidaryti pavyzdines A ir B bibliotekas. Asmeninės erdvės bus prijungtos atskirai.</p>
             <form id="library-form" class="library-picker">
                 <div class="field">
                     <label for="demo-profile">Demonstracinis naudotojas</label>

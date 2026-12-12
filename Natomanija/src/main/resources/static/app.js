@@ -44,6 +44,108 @@ registrationForm.addEventListener('submit', async event => {
     }
 });
 
+// Paskyros prisijungimas
+const loginForm = document.getElementById('login-form');
+const loginFields = document.getElementById('login-fields');
+const loginPassword = document.getElementById('login-password');
+const loginStatus = document.getElementById('login-status');
+const logoutButton = document.getElementById('logout-button');
+const accessTokenKey = 'natomanija.accessToken';
+
+function showLoginStatus(message, state) {
+    loginStatus.textContent = message;
+    loginStatus.dataset.state = state;
+}
+
+function showAccount(user) {
+    loginForm.hidden = true;
+    logoutButton.hidden = false;
+    showLoginStatus(`Prisijungta: ${user.name} (${user.email}).`, 'success');
+}
+
+function setLoginBusy(busy) {
+    loginFields.disabled = busy;
+    loginForm.setAttribute('aria-busy', String(busy));
+}
+
+function requestCurrentUser(token) {
+    return fetch('/api/me', {
+        headers: { Authorization: `Bearer ${token}` }
+    });
+}
+
+loginForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (loginFields.disabled || !loginForm.reportValidity()) return;
+
+    const request = Object.fromEntries(new FormData(loginForm));
+    setLoginBusy(true);
+    showLoginStatus('Jungiamasi...', 'pending');
+
+    try {
+        const response = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(request)
+        });
+
+        if (response.status === 401) {
+            showLoginStatus('Neteisingas el. paštas arba slaptažodis.', 'error');
+            return;
+        }
+        if (!response.ok) throw new Error('Prisijungimo užklausa nepavyko.');
+
+        const { accessToken } = await response.json();
+        const accountResponse = await requestCurrentUser(accessToken);
+        if (!accountResponse.ok) throw new Error('Nepavyko patikrinti paskyros.');
+
+        const user = await accountResponse.json();
+        sessionStorage.setItem(accessTokenKey, accessToken);
+        loginForm.reset();
+        showAccount(user);
+        logoutButton.focus();
+    } catch (error) {
+        showLoginStatus('Nepavyko prisijungti. Bandykite dar kartą.', 'error');
+    } finally {
+        loginPassword.value = '';
+        setLoginBusy(false);
+    }
+});
+
+logoutButton.addEventListener('click', () => {
+    sessionStorage.removeItem(accessTokenKey);
+    logoutButton.hidden = true;
+    loginForm.hidden = false;
+    showLoginStatus('Atsijungta.', 'success');
+    document.getElementById('login-email').focus();
+});
+
+async function restoreLogin() {
+    try {
+        const token = sessionStorage.getItem(accessTokenKey);
+        if (!token) return;
+
+        setLoginBusy(true);
+        showLoginStatus('Tikrinamas prisijungimas...', 'pending');
+        const response = await requestCurrentUser(token);
+
+        if (response.status === 401) {
+            sessionStorage.removeItem(accessTokenKey);
+            showLoginStatus('Prisijunkite iš naujo.', 'error');
+            return;
+        }
+        if (!response.ok) throw new Error('Nepavyko patikrinti paskyros.');
+
+        showAccount(await response.json());
+    } catch (error) {
+        showLoginStatus('Nepavyko atkurti prisijungimo. Bandykite prisijungti dar kartą.', 'error');
+    } finally {
+        setLoginBusy(false);
+    }
+}
+
+restoreLogin();
+
 const form = document.getElementById('transpose-form');
 const steps = document.getElementById('steps');
 const result = document.getElementById('result');
