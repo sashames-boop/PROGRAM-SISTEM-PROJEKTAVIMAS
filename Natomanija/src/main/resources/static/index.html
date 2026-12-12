@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=2">
     <title>Natomanija</title>
 </head>
 <body>
@@ -12,8 +12,8 @@
         <p>Jūsų kūriniai, akordai ir transponavimo modulis.</p>
     </header>
 
-    <main>
-        <section class="panel account-panel">
+    <main id="auth-view">
+        <section id="login-panel" class="panel">
             <h2 id="login-title">Prisijungimas</h2>
             <form id="login-form" method="post" aria-labelledby="login-title">
                 <fieldset id="login-fields">
@@ -29,10 +29,10 @@
                 </fieldset>
             </form>
             <p id="login-status" class="status" role="status" aria-live="polite"></p>
-            <button type="button" id="logout-button" hidden>Atsijungti</button>
+            <p class="auth-switch">Dar neturite paskyros? <button type="button" id="show-registration">Sukurti paskyrą</button></p>
         </section>
 
-        <section class="panel registration-panel">
+        <section id="registration-panel" class="panel" hidden>
             <h2 id="registration-title">Sukurti paskyrą</h2>
             <p class="form-hint">Registracija sukuria jūsų paskyrą ir asmeninę erdvę „Mano biblioteka“. Registracija automatiškai neprijungia.</p>
             <form id="registration-form" method="post" aria-labelledby="registration-title">
@@ -47,24 +47,32 @@
                     </div>
                     <div class="field">
                         <label for="registration-password">Slaptažodis</label>
-                        <input id="registration-password" name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="registration-password-hint" required>
-                        <small id="registration-password-hint" class="form-hint">Naudokite bent 8 simbolius.</small>
+                        <input id="registration-password" name="password" type="password" autocomplete="new-password" minlength="6" aria-describedby="registration-password-hint" required>
+                        <small id="registration-password-hint" class="form-hint">Naudokite bent 6 simbolius.</small>
                     </div>
                     <div class="field">
-                        <label for="registration-instrument">Instrumentas (neprivalomas)</label>
+                        <label for="registration-instrument">Instrumentas (neprivaloma)</label>
                         <select id="registration-instrument" name="instrument">
                             <option value="">Nepasirinktas</option>
                             <option value="PIANO">Fortepijonas</option>
-                            <option value="FLUTE">Fleita</option>
+<!--                            <option value="FLUTE">Fleita</option>-->
                             <option value="GUITAR">Gitara</option>
                             <option value="VIOLIN">Smuikas</option>
-                            <option value="DRUMS">Būgnai</option>
+<!--                            <option value="DRUMS">Būgnai</option>-->
                         </select>
                     </div>
                     <button type="submit">Registruotis</button>
                 </fieldset>
             </form>
             <p id="registration-status" class="status" role="status" aria-live="polite"></p>
+            <p class="auth-switch">Jau turite paskyrą? <button type="button" id="show-login">Grįžti į prisijungimą</button></p>
+        </section>
+    </main>
+
+    <main id="app-view" hidden>
+        <section class="panel account-panel" aria-label="Paskyra">
+            <p id="account-status"></p>
+            <button type="button" id="logout-button">Atsijungti</button>
         </section>
 
         <div class="transposition-grid">
@@ -152,6 +160,6 @@
             <ul id="song-list"></ul>
         </section>
     </main>
-    <script src="app.js"></script>
+    <script src="app.js?v=2"></script>
 </body>
 </html>

@@ -2,6 +2,8 @@
 const registrationForm = document.getElementById('registration-form');
 const registrationFields = document.getElementById('registration-fields');
 const registrationStatus = document.getElementById('registration-status');
+const registrationPanel = document.getElementById('registration-panel');
+const showLoginButton = document.getElementById('show-login');
 
 registrationForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -12,6 +14,7 @@ registrationForm.addEventListener('submit', async event => {
     request.instrument = request.instrument || null;
 
     registrationFields.disabled = true;
+    showLoginButton.disabled = true;
     registrationForm.setAttribute('aria-busy', 'true');
     registrationStatus.dataset.state = 'pending';
     registrationStatus.textContent = 'Paskyra kuriama...';
@@ -31,24 +34,32 @@ registrationForm.addEventListener('submit', async event => {
         }
 
         registrationForm.reset();
-        registrationStatus.dataset.state = 'success';
-        registrationStatus.textContent =
-            `Paskyra sukurta: ${data.name} (${data.email}). Asmeninė erdvė „Mano biblioteka“ paruošta.`;
+        showAuthPanel(loginPanel);
+        loginEmail.value = data.email;
+        showLoginStatus('Paskyra sukurta. Dabar galite prisijungti.', 'success');
+        loginPassword.focus();
     } catch (error) {
         registrationStatus.dataset.state = 'error';
         registrationStatus.textContent =
             'Registracijos užklausos nepavyko užbaigti. Patikrinkite ryšį ir bandykite dar kartą.';
     } finally {
         registrationFields.disabled = false;
+        showLoginButton.disabled = false;
         registrationForm.removeAttribute('aria-busy');
     }
 });
 
 // Paskyros prisijungimas
+const authView = document.getElementById('auth-view');
+const appView = document.getElementById('app-view');
+const loginPanel = document.getElementById('login-panel');
 const loginForm = document.getElementById('login-form');
 const loginFields = document.getElementById('login-fields');
+const loginEmail = document.getElementById('login-email');
 const loginPassword = document.getElementById('login-password');
 const loginStatus = document.getElementById('login-status');
+const accountStatus = document.getElementById('account-status');
+const showRegistrationButton = document.getElementById('show-registration');
 const logoutButton = document.getElementById('logout-button');
 const accessTokenKey = 'natomanija.accessToken';
 
@@ -58,13 +69,35 @@ function showLoginStatus(message, state) {
 }
 
 function showAccount(user) {
-    loginForm.hidden = true;
-    logoutButton.hidden = false;
-    showLoginStatus(`Prisijungta: ${user.name} (${user.email}).`, 'success');
+    accountStatus.textContent = `Prisijungta: ${user.name} (${user.email}).`;
+    authView.hidden = true;
+    appView.hidden = false;
 }
+
+function showAuthPanel(panel) {
+    appView.hidden = true;
+    authView.hidden = false;
+    loginPanel.hidden = panel !== loginPanel;
+    registrationPanel.hidden = panel !== registrationPanel;
+}
+
+showRegistrationButton.addEventListener('click', () => {
+    loginPassword.value = '';
+    registrationStatus.textContent = '';
+    showAuthPanel(registrationPanel);
+    document.getElementById('registration-name').focus();
+});
+
+showLoginButton.addEventListener('click', () => {
+    registrationForm.reset();
+    showLoginStatus('', '');
+    showAuthPanel(loginPanel);
+    loginEmail.focus();
+});
 
 function setLoginBusy(busy) {
     loginFields.disabled = busy;
+    showRegistrationButton.disabled = busy;
     loginForm.setAttribute('aria-busy', String(busy));
 }
 
@@ -114,10 +147,10 @@ loginForm.addEventListener('submit', async event => {
 
 logoutButton.addEventListener('click', () => {
     sessionStorage.removeItem(accessTokenKey);
-    logoutButton.hidden = true;
-    loginForm.hidden = false;
+    accountStatus.textContent = '';
+    showAuthPanel(loginPanel);
     showLoginStatus('Atsijungta.', 'success');
-    document.getElementById('login-email').focus();
+    loginEmail.focus();
 });
 
 async function restoreLogin() {

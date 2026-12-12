@@ -43,7 +43,25 @@ h2 { margin: 0 0 18px; font-size: 19px; }
     background: #fff;
 }
 
-.registration-panel, .account-panel { margin-bottom: 20px; }
+#auth-view { max-width: 560px; }
+.account-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+.account-panel p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.auth-switch { margin: 18px 0 0; font-size: 14px; }
+.auth-switch button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent-dark);
+    text-decoration: underline;
+}
+.auth-switch button:hover:not(:disabled) { background: transparent; }
 .form-hint { color: var(--muted); font-size: 14px; }
 #registration-fields, #login-fields {
     display: grid;
@@ -55,7 +73,6 @@ h2 { margin: 0 0 18px; font-size: 19px; }
     border: 0;
 }
 #registration-fields > button, #login-fields > button { justify-self: start; }
-#login-form[hidden] { display: none; }
 #login-status { overflow-wrap: anywhere; }
 .status[data-state="error"] { color: #943546; }
 .status[data-state="success"] { color: #315e3d; }
