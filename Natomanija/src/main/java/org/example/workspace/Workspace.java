@@ -13,14 +13,22 @@ public class Workspace {
     private String name;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
-    private OutputNotation notation;
+    private OutputNotation notation = OutputNotation.SHARPS;
 
     public Workspace() {
+    }
+
+    public Workspace(String name) {
+        this.name = name;
     }
 
     public Workspace(String name, OutputNotation notation) {
         this.name = name;
         this.notation = notation;
+    }
+
+    public Long getId() {
+        return id;
     }
 
     public String getName() {
