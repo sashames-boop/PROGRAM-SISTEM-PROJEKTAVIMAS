@@ -28,7 +28,8 @@ class PasswordServiceTest {
         assertThrows(IllegalArgumentException.class, () -> passwordService.hash(null));
         assertThrows(IllegalArgumentException.class, () -> passwordService.hash(""));
         assertThrows(IllegalArgumentException.class, () -> passwordService.hash("        "));
-        assertThrows(IllegalArgumentException.class, () -> passwordService.hash("1234567"));
+        assertThrows(IllegalArgumentException.class, () -> passwordService.hash("12345"));
+        assertTrue(passwordService.matches("123456", passwordService.hash("123456")));
     }
 
     @Test

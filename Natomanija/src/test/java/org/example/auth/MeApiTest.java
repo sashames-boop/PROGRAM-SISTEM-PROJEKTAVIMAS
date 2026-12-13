@@ -204,14 +204,13 @@ class MeApiTest {
     }
 
     @Test
-    void legacySessionDoesNotAuthenticateMeButLibraryStillWorks() throws Exception {
+    void legacyDemoCannotCreateSessionOrAuthenticate() throws Exception {
         HttpResponse<String> selected = post("/api/demo/select-user", "profile=A", "application/x-www-form-urlencoded");
-        assertEquals(200, selected.statusCode());
-        assertFalse(cookies.getCookieStore().getCookies().isEmpty());
+        assertUnauthorized(selected);
+        assertTrue(cookies.getCookieStore().getCookies().isEmpty());
 
         HttpResponse<String> library = get("/api/songs", null);
-        assertEquals(200, library.statusCode());
-        assertFalse(jsonMapper.readTree(library.body()).isEmpty());
+        assertUnauthorized(library);
         assertUnauthorized(get("/api/me", null));
     }
 
@@ -231,16 +230,14 @@ class MeApiTest {
     }
 
     @Test
-    void existingTranspositionFormsRemainPublic() throws Exception {
+    void oldTranspositionPathsAreNoLongerPublic() throws Exception {
         HttpResponse<String> byStep = post("/api/transpose", "progression=C+Am+F+G&steps=4",
                 "application/x-www-form-urlencoded");
         HttpResponse<String> byKey = post("/api/transpose-by-key", "startKey=C&endKey=A&progression=C+Am+F+G",
                 "application/x-www-form-urlencoded");
 
-        assertEquals(200, byStep.statusCode());
-        assertEquals("E C#m A B", byStep.body());
-        assertEquals(200, byKey.statusCode());
-        assertEquals("-3 pustoniai | A F#m D E", byKey.body());
+        assertUnauthorized(byStep);
+        assertUnauthorized(byKey);
     }
 
     private Account registerAndLogin() throws IOException, InterruptedException {
@@ -305,7 +302,7 @@ class MeApiTest {
         assertJsonContentType(response);
         ApiError error = jsonMapper.readValue(response.body(), ApiError.class);
         assertEquals("UNAUTHORIZED", error.code());
-        assertEquals("Prisijunkite arba pateikite galiojantį prieigos žetoną.", error.message());
+        assertEquals("Prisijunkite arba pateikite galiojantį prieigos tokeną.", error.message());
         assertEquals("Bearer", response.headers().firstValue("WWW-Authenticate").orElseThrow());
         var json = jsonMapper.readTree(response.body());
         assertEquals(2, json.size());

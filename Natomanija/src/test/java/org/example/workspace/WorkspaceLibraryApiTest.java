@@ -1,0 +1,393 @@
+package org.example.workspace;
+
+import org.example.auth.LoginResponse;
+import org.example.auth.UserResponse;
+import org.example.controller.ApiError;
+import org.example.library.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import java.net.URI;
+import java.net.http.*;
+import java.time.Duration;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class WorkspaceLibraryApiTest {
+    private static final String PASSWORD = "BibliotekosTestas!";
+    @LocalServerPort private int port;
+    @Autowired private UserRepository users;
+    @Autowired private SongRepository songs;
+    @Autowired private WorkspaceRepository workspaces;
+    @Autowired private WorkspaceMembershipRepository memberships;
+    @Autowired private PlatformTransactionManager transactions;
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final List<String> testEmails = new ArrayList<>();
+
+    @AfterEach
+    void cleanup() {
+        try {
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                List<User> accounts = testEmails.stream().map(email -> users.findByEmail(email).orElse(null))
+                        .filter(Objects::nonNull).toList();
+                List<Workspace> owned = accounts.stream().flatMap(user -> memberships.findAllByUser_Id(user.getId()).stream())
+                        .filter(member -> member.getRole() == WorkspaceRole.OWNER).map(WorkspaceMembership::getWorkspace).toList();
+                for (Workspace workspace : owned) {
+                    songs.deleteAll(songs.search(workspace.getId(), ""));
+                    songs.flush();
+                    memberships.deleteAll(memberships.findAllByWorkspace_IdOrderById(workspace.getId()));
+                }
+                memberships.flush();
+                workspaces.deleteAll(owned);
+                workspaces.flush();
+                users.deleteAll(accounts);
+            });
+        } finally {
+            client.close();
+        }
+    }
+
+    @Test
+    void listsOnlyOwnAndSharedWorkspacesWithActualRole() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        Account stranger = account();
+        share(owner, reader);
+
+        JsonNode available = tree(send("GET", "/api/workspaces?userId=" + stranger.user().id(), reader, null), 200);
+        assertEquals(2, available.size());
+        assertEquals(reader.workspaceId(), available.get(0).get("id").asLong());
+        assertEquals("OWNER", available.get(0).get("role").asText());
+        assertEquals(owner.workspaceId(), available.get(1).get("id").asLong());
+        assertEquals("READER", available.get(1).get("role").asText());
+        assertEquals(1, tree(send("GET", "/api/workspaces", stranger, null), 200).size());
+        assertError(send("GET", base(owner), stranger, null), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("GET", "/api/workspaces/" + Long.MAX_VALUE, owner, null), 404, "WORKSPACE_NOT_FOUND");
+    }
+
+    @Test
+    void allLibraryAndSharingOperationsRequireJwt() throws Exception {
+        String base = "/api/workspaces/1";
+        for (String path : List.of("/api/workspaces", base, base + "/songs", base + "/songs/1", base + "/members")) {
+            assertError(send("GET", path, null, null), 401, "UNAUTHORIZED");
+        }
+        for (String path : List.of(base + "/songs", base + "/members", base + "/transpose",
+                base + "/transpose-by-key", base + "/songs/1/transpose")) {
+            assertError(send("POST", path, null, Map.of()), 401, "UNAUTHORIZED");
+        }
+        assertError(send("PUT", base + "/songs/1", null, Map.of()), 401, "UNAUTHORIZED");
+        assertError(send("DELETE", base + "/songs/1", null, null), 401, "UNAUTHORIZED");
+        assertError(send("DELETE", base + "/members/1", null, null), 401, "UNAUTHORIZED");
+    }
+
+    @Test
+    void ownerCanCreateTitleOnlyThenEditAllMetadataAndClearOptionalFields() throws Exception {
+        Account owner = account();
+        SongResponse created = create(owner, Map.of("title", "  Naujas kūrinys  "));
+        assertEquals("Naujas kūrinys", created.title());
+        assertNull(created.originalKey());
+        assertNull(created.progression());
+        assertFalse(created.hasScore());
+        assertEquals(owner.workspaceId(), created.workspaceId());
+        String path = base(owner) + "/songs/" + created.id();
+
+        SongResponse updated = json.readValue(sendOk("PUT", path, owner, Map.of(
+                "title", "Pataisytas", "artist", "  Autorius  ", "originalKey", "Db",
+                "progression", " Db  Bbm Gb Ab ", "bpm", 120), 200), SongResponse.class);
+        assertEquals("Autorius", updated.artist());
+        assertEquals("C#", updated.originalKey());
+        assertEquals("C# A#m F# G#", updated.progression());
+        assertEquals(120, updated.bpm());
+
+        JsonNode cleared = tree(send("PUT", path, owner, Map.of("title", "Tik pavadinimas")), 200);
+        for (String field : List.of("artist", "originalKey", "progression", "bpm")) assertTrue(cleared.get(field).isNull());
+        JsonNode publicDto = tree(send("GET", path, owner, null), 200);
+        assertFalse(publicDto.has("workspace"));
+        assertFalse(publicDto.has("userId"));
+        assertFalse(publicDto.has("scoreStorageKey"));
+        assertFalse(publicDto.has("passwordHash"));
+    }
+
+    @Test
+    void readerCanReadAndTransposeButCannotModifyOrManageMemberships() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        MemberResponse member = share(owner, reader);
+        SongResponse song = create(owner, Map.of("title", "Bendras", "originalKey", "C", "progression", "C Am F G"));
+        String path = base(owner) + "/songs/" + song.id();
+        assertEquals(1, tree(send("GET", base(owner) + "/songs", reader, null), 200).size());
+        assertEquals(song.id(), tree(send("GET", path, reader, null), 200).get("id").asLong());
+        assertEquals("E C#m A B", tree(send("POST", path + "/transpose", reader, Map.of("endKey", "E")), 200).get("progression").asText());
+        assertError(send("POST", base(owner) + "/songs", reader, Map.of("title", "Neleistinas")), 403, "FORBIDDEN");
+        assertError(send("PUT", path, reader, Map.of("title", "Neleistinas")), 403, "FORBIDDEN");
+        assertError(send("DELETE", path, reader, null), 403, "FORBIDDEN");
+        assertError(send("GET", base(owner) + "/members", reader, null), 403, "FORBIDDEN");
+        assertError(send("POST", base(owner) + "/members", reader, Map.of("email", owner.user().email())), 403, "FORBIDDEN");
+        assertError(send("DELETE", base(owner) + "/members/" + member.membershipId(), reader, null), 403, "FORBIDDEN");
+        assertEquals("Bendras", tree(send("GET", path, owner, null), 200).get("title").asText());
+    }
+
+    @Test
+    void songIdCannotBeUsedThroughAnotherAccessibleWorkspace() throws Exception {
+        Account first = account();
+        Account second = account();
+        share(first, second);
+        SongResponse song = create(first, Map.of("title", "Pirmo erdvėje", "originalKey", "C", "progression", "C G"));
+        String wrong = base(second) + "/songs/" + song.id();
+        assertError(send("GET", wrong, second, null), 404, "SONG_NOT_FOUND");
+        assertError(send("PUT", wrong, second, Map.of("title", "Pakeista")), 404, "SONG_NOT_FOUND");
+        assertError(send("DELETE", wrong, second, null), 404, "SONG_NOT_FOUND");
+        assertError(send("POST", wrong + "/transpose", second, Map.of("endKey", "D")), 404, "SONG_NOT_FOUND");
+        assertEquals(0, tree(send("GET", base(second) + "/songs", second, null), 200).size());
+    }
+
+    @Test
+    void nonMemberCannotReadWriteSearchOrTransposeEvenWithKnownIds() throws Exception {
+        Account owner = account();
+        Account other = account();
+        SongResponse song = create(owner, Map.of("title", "Privatus"));
+        String path = base(owner) + "/songs/" + song.id();
+        assertError(send("GET", base(owner) + "/songs?q=Privatus&userId=" + owner.user().id(), other, null), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("GET", path, other, null), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("POST", base(owner) + "/songs", other, Map.of("title", "Naujas")), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("PUT", path, other, Map.of("title", "Naujas")), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("DELETE", path, other, null), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("POST", base(owner) + "/transpose", other, Map.of("progression", "C", "steps", 1)), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("POST", base(owner) + "/transpose-by-key", other, Map.of("progression", "C", "startKey", "C", "endKey", "D")), 404, "WORKSPACE_NOT_FOUND");
+    }
+
+    @Test
+    void revocationImmediatelyBlocksPreviouslyIssuedReaderToken() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        MemberResponse membership = share(owner, reader);
+        SongResponse song = create(owner, Map.of("title", "Buvo bendras", "originalKey", "C", "progression", "C G"));
+        String path = base(owner) + "/songs/" + song.id();
+        assertEquals(200, send("GET", path, reader, null).statusCode());
+        assertEquals(204, send("DELETE", base(owner) + "/members/" + membership.membershipId(), owner, null).statusCode());
+        assertError(send("GET", path, reader, null), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("POST", path + "/transpose", reader, Map.of("endKey", "D")), 404, "WORKSPACE_NOT_FOUND");
+        assertEquals(1, tree(send("GET", "/api/workspaces", reader, null), 200).size());
+        assertEquals(200, send("GET", "/api/me", reader, null).statusCode());
+        share(owner, reader);
+        assertEquals(200, send("GET", path, reader, null).statusCode());
+    }
+
+    @Test
+    void sharingNormalizesEmailPreventsDuplicatesAndProtectsOwner() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        MemberResponse member = json.readValue(sendOk("POST", base(owner) + "/members", owner,
+                Map.of("email", " " + reader.user().email().toUpperCase(Locale.ROOT) + " "), 201), MemberResponse.class);
+        assertEquals(WorkspaceRole.READER, member.role());
+        assertError(send("POST", base(owner) + "/members", owner, Map.of("email", reader.user().email())), 409, "MEMBERSHIP_EXISTS");
+        assertError(send("POST", base(owner) + "/members", owner, Map.of("email", owner.user().email())), 409, "MEMBERSHIP_EXISTS");
+        JsonNode members = tree(send("GET", base(owner) + "/members", owner, null), 200);
+        assertEquals(2, members.size());
+        Long ownerMembership = members.get(0).get("membershipId").asLong();
+        assertError(send("DELETE", base(owner) + "/members/" + ownerMembership, owner, null), 409, "OWNER_REQUIRED");
+        assertError(send("POST", base(owner) + "/members", owner, Map.of("email", UUID.randomUUID() + "@example.com")), 404, "USER_NOT_FOUND");
+        assertError(send("POST", base(owner) + "/members", owner, Map.of("email", " ")), 400, "VALIDATION_ERROR");
+    }
+
+    @Test
+    void membershipIdCannotBeRemovedThroughAnotherWorkspace() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        MemberResponse member = share(owner, reader);
+        assertError(send("DELETE", base(reader) + "/members/" + member.membershipId(), reader, null), 404, "MEMBERSHIP_NOT_FOUND");
+        assertEquals(200, send("GET", base(owner), reader, null).statusCode());
+    }
+
+    @Test
+    void validatesOptionalMetadataAndDoesNotSavePartialChanges() throws Exception {
+        Account owner = account();
+        SongResponse song = create(owner, Map.of("title", "Originalas", "originalKey", "C", "progression", "C G"));
+        String path = base(owner) + "/songs/" + song.id();
+        for (Map<String, Object> invalid : List.<Map<String, Object>>of(
+                Map.of("title", " "), Map.of("title", "a".repeat(256)),
+                Map.of("title", "X", "artist", "a".repeat(256)),
+                Map.of("title", "X", "originalKey", "H"),
+                Map.of("title", "X", "progression", "C H"),
+                Map.of("title", "X", "progression", "C ".repeat(5001)),
+                Map.of("title", "X", "bpm", 0), Map.of("title", "X", "bpm", -1))) {
+            assertError(send("PUT", path, owner, invalid), 400, "VALIDATION_ERROR");
+        }
+        SongResponse unchanged = json.readValue(sendOk("GET", path, owner, null, 200), SongResponse.class);
+        assertEquals(song, unchanged);
+        assertError(send("POST", base(owner) + "/songs", owner, Map.of()), 400, "VALIDATION_ERROR");
+    }
+
+    @Test
+    void acceptsLongChordSequencesAndIndependentKeyOrChords() throws Exception {
+        Account owner = account();
+        SongResponse longSong = create(owner, Map.of("title", "Ilgas", "progression", "C ".repeat(300)));
+        assertNull(longSong.originalKey());
+        assertTrue(longSong.progression().length() > 255);
+        assertEquals(longSong, json.readValue(sendOk("GET", base(owner) + "/songs/" + longSong.id(), owner, null, 200), SongResponse.class));
+        SongResponse onlyKey = create(owner, Map.of("title", "Tik tonacija", "originalKey", "Am"));
+        assertEquals("Am", onlyKey.originalKey());
+        assertNull(onlyKey.progression());
+        SongResponse blanks = create(owner, Map.of("title", "Tušti laukai", "artist", " ", "originalKey", "", "progression", " "));
+        assertNull(blanks.artist());
+        assertNull(blanks.originalKey());
+        assertNull(blanks.progression());
+    }
+
+    @Test
+    void searchIsCaseInsensitiveLiteralAndLimitedToSelectedWorkspace() throws Exception {
+        Account owner = account();
+        Account other = account();
+        create(owner, Map.of("title", "Ramus VAKARAS", "artist", "Kompozitorius"));
+        create(owner, Map.of("title", "100% muzika"));
+        create(other, Map.of("title", "VAKARAS svetimas"));
+        assertEquals(1, tree(send("GET", base(owner) + "/songs?q=vakaras", owner, null), 200).size());
+        assertEquals(1, tree(send("GET", base(owner) + "/songs?q=KOMPOZITORIUS", owner, null), 200).size());
+        assertEquals(1, tree(send("GET", base(owner) + "/songs?q=%25", owner, null), 200).size());
+        assertEquals(0, tree(send("GET", base(owner) + "/songs?q=nerasta", owner, null), 200).size());
+        assertError(send("GET", base(owner) + "/songs?q=" + "a".repeat(256), owner, null), 400, "VALIDATION_ERROR");
+    }
+
+    @Test
+    void transposingUsesSavedOriginalAndDoesNotMutateSong() throws Exception {
+        Account owner = account();
+        SongResponse song = create(owner, Map.of("title", "Originalas", "originalKey", "C", "progression", "C Am F G"));
+        String path = base(owner) + "/songs/" + song.id();
+        JsonNode result = tree(send("POST", path + "/transpose", owner, Map.of("endKey", "A")), 200);
+        assertEquals(-3, result.get("semitones").asInt());
+        assertEquals("A F#m D E", result.get("progression").asText());
+        assertEquals("SHARPS", result.get("notation").asText());
+        assertEquals(song, json.readValue(sendOk("GET", path, owner, null, 200), SongResponse.class));
+        assertError(send("POST", path + "/transpose", owner, Map.of("endKey", "Am")), 400, "VALIDATION_ERROR");
+        SongResponse empty = create(owner, Map.of("title", "Be akordų"));
+        assertError(send("POST", base(owner) + "/songs/" + empty.id() + "/transpose", owner, Map.of("endKey", "D")), 409, "SONG_NOT_TRANSPOSABLE");
+    }
+
+    @Test
+    void bothManualTranspositionFormsAreAvailableToReaders() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        share(owner, reader);
+        JsonNode steps = tree(send("POST", base(owner) + "/transpose", reader, Map.of("progression", "C Am F G", "steps", 4)), 200);
+        assertEquals("E C#m A B", steps.get("progression").asText());
+        JsonNode keys = tree(send("POST", base(owner) + "/transpose-by-key", reader,
+                Map.of("progression", "C Am F G", "startKey", "C", "endKey", "A")), 200);
+        assertEquals("A F#m D E", keys.get("progression").asText());
+        assertEquals(-3, keys.get("semitones").asInt());
+        assertError(send("POST", base(owner) + "/transpose", reader, Map.of("progression", "H", "steps", 1)), 400, "VALIDATION_ERROR");
+        assertError(send("POST", base(owner) + "/transpose", reader, Map.of("progression", "C")), 400, "VALIDATION_ERROR");
+    }
+
+    @Test
+    void ownerCanDeleteAndDeletedSongIsNoLongerReadable() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        share(owner, reader);
+        SongResponse song = create(owner, Map.of("title", "Šalinamas"));
+        String path = base(owner) + "/songs/" + song.id();
+        HttpResponse<String> deleted = send("DELETE", path, owner, null);
+        assertEquals(204, deleted.statusCode());
+        assertEquals("", deleted.body());
+        assertError(send("GET", path, owner, null), 404, "SONG_NOT_FOUND");
+        assertError(send("GET", path, reader, null), 404, "SONG_NOT_FOUND");
+        assertEquals(0, tree(send("GET", base(owner) + "/songs", owner, null), 200).size());
+    }
+
+    @Test
+    void oldDemoAndLibraryEndpointsAreRemoved() throws Exception {
+        Account account = account();
+        assertEquals(404, send("POST", "/api/demo/select-user", account, Map.of("profile", "A")).statusCode());
+        assertEquals(404, send("GET", "/api/songs", account, null).statusCode());
+        assertEquals(404, send("POST", "/api/transpose", account, Map.of("progression", "C", "steps", 1)).statusCode());
+        assertEquals(404, send("POST", "/api/transpose-by-key", account, Map.of()).statusCode());
+        assertFalse(users.findByEmail("demo-a@example.com").filter(user -> user.getPasswordHash() == null).isPresent());
+        assertFalse(users.findByEmail("demo-b@example.com").filter(user -> user.getPasswordHash() == null).isPresent());
+    }
+
+    @Test
+    void malformedJsonAndWrongContentTypeReturnSafeErrors() throws Exception {
+        Account owner = account();
+        for (String body : List.of("{", "null", "{\"title\":\"X\",\"bpm\":{}}",
+                "{\"title\":\"X\",\"bpm\":1.5}", "{\"title\":\"X\",\"bpm\":2147483648}")) {
+            HttpRequest request = HttpRequest.newBuilder(uri(base(owner) + "/songs"))
+                    .header("Authorization", "Bearer " + owner.token()).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(400, response.statusCode());
+            assertFalse(response.body().contains("trace"));
+            assertFalse(response.body().contains("org.hibernate"));
+        }
+        HttpRequest plain = HttpRequest.newBuilder(uri(base(owner) + "/songs"))
+                .header("Authorization", "Bearer " + owner.token()).header("Content-Type", "text/plain")
+                .POST(HttpRequest.BodyPublishers.ofString("title=X")).build();
+        assertError(client.send(plain, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE");
+        assertError(send("GET", "/api/workspaces/ne-skaicius/songs", owner, null), 400, "INVALID_REQUEST");
+        assertError(send("POST", base(owner) + "/transpose", owner,
+                Map.of("progression", "C G", "steps", 1.5)), 400, "INVALID_REQUEST");
+    }
+
+    private Account account() throws Exception {
+        String email = "workspace-api-" + UUID.randomUUID() + "@example.com";
+        testEmails.add(email);
+        UserResponse user = json.readValue(sendOk("POST", "/api/auth/register", null,
+                Map.of("name", "Bibliotekos testas", "email", email, "password", PASSWORD), 201), UserResponse.class);
+        LoginResponse login = json.readValue(sendOk("POST", "/api/auth/login", null,
+                Map.of("email", email, "password", PASSWORD), 200), LoginResponse.class);
+        Account partial = new Account(user, login.accessToken(), null);
+        Long workspaceId = tree(send("GET", "/api/workspaces", partial, null), 200).get(0).get("id").asLong();
+        return new Account(user, login.accessToken(), workspaceId);
+    }
+
+    private MemberResponse share(Account owner, Account reader) throws Exception {
+        return json.readValue(sendOk("POST", base(owner) + "/members", owner,
+                Map.of("email", reader.user().email()), 201), MemberResponse.class);
+    }
+
+    private SongResponse create(Account owner, Map<String, ?> body) throws Exception {
+        return json.readValue(sendOk("POST", base(owner) + "/songs", owner, body, 201), SongResponse.class);
+    }
+
+    private String base(Account account) { return "/api/workspaces/" + account.workspaceId(); }
+    private URI uri(String path) { return URI.create("http://127.0.0.1:" + port + path); }
+
+    private HttpResponse<String> send(String method, String path, Account account, Object body) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(15)).header("Accept", "application/json");
+        if (account != null) request.header("Authorization", "Bearer " + account.token());
+        if (body != null) request.header("Content-Type", "application/json");
+        request.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String sendOk(String method, String path, Account account, Object body, int expected) throws Exception {
+        HttpResponse<String> response = send(method, path, account, body);
+        assertEquals(expected, response.statusCode(), response.body());
+        return response.body();
+    }
+
+    private JsonNode tree(HttpResponse<String> response, int status) {
+        assertEquals(status, response.statusCode(), response.body());
+        assertTrue(response.headers().firstValue("Content-Type").orElse("").contains("application/json"));
+        return json.readTree(response.body());
+    }
+
+    private void assertError(HttpResponse<String> response, int status, String code) {
+        JsonNode data = tree(response, status);
+        assertEquals(2, data.size(), response.body());
+        assertEquals(code, json.readValue(response.body(), ApiError.class).code());
+        assertFalse(response.body().contains(PASSWORD));
+        assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
+    }
+
+    private record Account(UserResponse user, String token, Long workspaceId) {
+        @Override public String toString() { return "Account[" + user.id() + "]"; }
+    }
+}

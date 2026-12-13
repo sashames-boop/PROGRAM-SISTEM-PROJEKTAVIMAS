@@ -143,10 +143,10 @@ class RegistrationApiTest {
         String email = uniqueEmail();
         RowCounts before = rowCounts();
 
-        HttpResponse<String> response = post(requestBody("Muzikantas", email, "trumpas"));
+        HttpResponse<String> response = post(requestBody("Muzikantas", email, "trump"));
 
         assertError(response, 400, "VALIDATION_ERROR");
-        assertFalse(response.body().contains("trumpas"));
+        assertFalse(response.body().contains("trump"));
         assertEquals(before, rowCounts());
     }
 

@@ -1,0 +1,71 @@
+package org.example.workspace;
+
+import org.example.controller.LibraryException;
+import org.example.library.LibraryService;
+import org.example.library.SongResponse;
+import org.example.transposition.Transposition;
+import org.example.workspace.OutputNotation;
+import org.example.workspace.WorkspaceAccess;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class WorkspaceTranspositionService {
+    private final WorkspaceAccess access;
+    private final LibraryService library;
+    private final Transposition transposition = new Transposition();
+
+    public WorkspaceTranspositionService(WorkspaceAccess access, LibraryService library) {
+        this.access = access;
+        this.library = library;
+    }
+
+    public TranspositionResponse bySteps(Long workspaceId, Long userId, String progression, Integer steps) {
+        access.requireMember(workspaceId, userId);
+
+        if (steps == null) throw new IllegalArgumentException("Pateikite poslinkį pustoniais.");
+        validateProgression(progression);
+
+        String result = transposition.transposeByStep(progression, Math.floorMod(steps, 12));
+        return new TranspositionResponse(null, null, steps, OutputNotation.SHARPS, result);
+    }
+
+    public TranspositionResponse byKey(Long workspaceId, Long userId, String progression, String startKey, String endKey) {
+        access.requireMember(workspaceId, userId);
+        return transpose(progression, startKey, endKey);
+    }
+
+    public TranspositionResponse savedSong(Long workspaceId, Long userId, Long songId, String endKey) {
+        SongResponse song = library.getSong(workspaceId, userId, songId);
+
+        if (song.originalKey() == null || song.progression() == null) {
+            throw new LibraryException(HttpStatus.CONFLICT, "SONG_NOT_TRANSPOSABLE", "Pridėkite pradinę tonaciją ir akordus.");
+        }
+        return transpose(song.progression(), song.originalKey(), endKey);
+    }
+
+    private TranspositionResponse transpose(String progression, String startKey, String endKey) {
+        validateProgression(progression);
+        String start = canonicalKey(startKey);
+        String end = canonicalKey(endKey);
+        String result = transposition.transpose(start, end, progression);
+        return new TranspositionResponse(start, end, transposition.transpositionIndex(start, end), OutputNotation.SHARPS, result);
+    }
+
+    private String canonicalKey(String key) {
+        if (key == null || key.isBlank() || key.trim().length() > 3) {
+            throw new IllegalArgumentException("Pateikite tinkamą tonaciją.");
+        }
+        return transposition.transposeByStep(key.trim(), 0);
+    }
+
+    private void validateProgression(String progression) {
+        if (progression == null || progression.isBlank() || progression.length() > 1000) {
+            throw new IllegalArgumentException("Pateikite akordų seką iki 1000 simbolių.");
+        }
+    }
+
+    public record TranspositionResponse(String startKey, String endKey, int semitones, OutputNotation notation, String progression) { }
+}

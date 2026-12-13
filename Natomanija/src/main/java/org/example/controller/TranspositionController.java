@@ -1,38 +1,39 @@
 package org.example.controller;
 
-
-import org.example.transposition.Transposition;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.example.workspace.WorkspaceTranspositionService;
+import org.example.workspace.WorkspaceTranspositionService.TranspositionResponse;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
+@RequestMapping("/api/workspaces/{workspaceId}")
 public class TranspositionController {
-    private final Transposition transposition = new Transposition();
+    private final WorkspaceTranspositionService transposition;
 
-    @PostMapping("/api/transpose")
-    public ResponseEntity<String> transpose(@RequestParam("progression") String progression, @RequestParam("steps") int steps){
-        try{
-            String result = transposition.transposeByStep(progression, steps);
-            return ResponseEntity.ok(result);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body("Invalid input: " + e.getMessage());
-        }
+    public TranspositionController(WorkspaceTranspositionService transposition) { this.transposition = transposition; }
 
+    @PostMapping("/transpose")
+    public TranspositionResponse bySteps(@PathVariable Long workspaceId, @RequestBody StepRequest request,
+                                         @AuthenticationPrincipal Jwt jwt) {
+        if (request == null) throw new IllegalArgumentException("Pateikite transponavimo duomenis.");
+        return transposition.bySteps(workspaceId, Long.valueOf(jwt.getSubject()), request.progression(), request.steps());
     }
 
-
-    @PostMapping("/api/transpose-by-key")
-    public ResponseEntity<String> transposeByKey(@RequestParam("startKey") String startKey, @RequestParam("endKey") String endKey,
-                                                 @RequestParam("progression") String progression) {
-        try {
-            String result = transposition.transpose(startKey, endKey, progression);
-            int steps = transposition.transpositionIndex(startKey.trim(), endKey.trim());
-            String interval = steps > 0 ? "+" + steps : String.valueOf(steps);
-            return ResponseEntity.ok(interval + " pustoniai | " + result);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body("Klaida: " + e.getMessage());
-        }
+    @PostMapping("/transpose-by-key")
+    public TranspositionResponse byKey(@PathVariable Long workspaceId, @RequestBody KeyRequest request, @AuthenticationPrincipal Jwt jwt) {
+        if (request == null) throw new IllegalArgumentException("Pateikite transponavimo duomenis.");
+        return transposition.byKey(workspaceId, Long.valueOf(jwt.getSubject()), request.progression(), request.startKey(), request.endKey());
     }
+
+    @PostMapping("/songs/{songId}/transpose")
+    public TranspositionResponse savedSong(@PathVariable Long workspaceId, @PathVariable Long songId, @RequestBody SavedSongRequest request,
+                                           @AuthenticationPrincipal Jwt jwt) {
+        if (request == null) throw new IllegalArgumentException("Pateikite tikslinę tonaciją.");
+        return transposition.savedSong(workspaceId, Long.valueOf(jwt.getSubject()), songId, request.endKey());
+    }
+
+    public record StepRequest(String progression, Integer steps) { }
+    public record KeyRequest(String progression, String startKey, String endKey) { }
+    public record SavedSongRequest(String endKey) { }
 }

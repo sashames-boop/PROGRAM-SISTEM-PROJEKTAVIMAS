@@ -153,7 +153,7 @@ class RegistrationServiceTest {
         RowCounts before = rowCounts();
 
         assertThrows(IllegalArgumentException.class, () ->
-                registrationService.register("Muzikantas", email, "trumpas", null));
+                registrationService.register("Muzikantas", email, "trump", null));
 
         assertEquals(before, rowCounts());
     }
