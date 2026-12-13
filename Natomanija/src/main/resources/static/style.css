@@ -11,6 +11,7 @@
 
 /*Puslapio bloko nustatymai */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
     margin: 0;
@@ -165,11 +166,26 @@ legend { padding: 0 8px; font-weight: 600; }
     border: 1px solid var(--border);
     background: #fff;
 }
-#song-list form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+#song-list form { align-items: end; gap: 8px; }
 #song-list label { display: grid; gap: 6px; }
 #song-list p { font-size: 14px; overflow-wrap: anywhere; }
 
 @media (max-width: 640px) {
     #registration-fields, #login-fields { grid-template-columns: 1fr; }
+    .transposition-grid, #song-list, #new-song-fields, .library-picker { grid-template-columns: 1fr; }
+    .library-picker { justify-content: stretch; }
 }
+
+#workspace-content { min-width: 0; margin: 0; padding: 0; border: 0; }
+.workspace-panel, .members-panel { margin-bottom: 20px; }
+.members-panel { margin-top: 20px; }
+#song-list h3 { margin: 0 0 8px; overflow-wrap: anywhere; }
+#song-list details { margin: 14px 0; }
+summary { cursor: pointer; color: var(--accent-dark); }
+.song-editor { margin-top: 12px; }
+.song-transpose { margin-top: 16px; }
+#member-list { padding-left: 20px; }
+#member-list li { margin: 10px 0; overflow-wrap: anywhere; }
+#member-list button { margin: 8px 0 0 12px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 

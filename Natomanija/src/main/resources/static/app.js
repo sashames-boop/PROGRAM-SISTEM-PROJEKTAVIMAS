@@ -1,476 +1,415 @@
-// Paskyros registracija
-const registrationForm = document.getElementById('registration-form');
-const registrationFields = document.getElementById('registration-fields');
-const registrationStatus = document.getElementById('registration-status');
-const registrationPanel = document.getElementById('registration-panel');
-const showLoginButton = document.getElementById('show-login');
-
-registrationForm.addEventListener('submit', async event => {
-    event.preventDefault();
-
-    if (registrationFields.disabled || !registrationForm.reportValidity()) return;
-
-    const request = Object.fromEntries(new FormData(registrationForm));
-    request.instrument = request.instrument || null;
-
-    registrationFields.disabled = true;
-    showLoginButton.disabled = true;
-    registrationForm.setAttribute('aria-busy', 'true');
-    registrationStatus.dataset.state = 'pending';
-    registrationStatus.textContent = 'Paskyra kuriama...';
-
-    try {
-        const response = await fetch('/api/auth/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(request)
-        });
-        const data = await response.json();
-
-        if (!response.ok) {
-            registrationStatus.dataset.state = 'error';
-            registrationStatus.textContent = data.message || 'Nepavyko sukurti paskyros.';
-            return;
-        }
-
-        registrationForm.reset();
-        showAuthPanel(loginPanel);
-        loginEmail.value = data.email;
-        showLoginStatus('Paskyra sukurta. Dabar galite prisijungti.', 'success');
-        loginPassword.focus();
-    } catch (error) {
-        registrationStatus.dataset.state = 'error';
-        registrationStatus.textContent =
-            'Registracijos užklausos nepavyko užbaigti. Patikrinkite ryšį ir bandykite dar kartą.';
-    } finally {
-        registrationFields.disabled = false;
-        showLoginButton.disabled = false;
-        registrationForm.removeAttribute('aria-busy');
-    }
-});
-
-// Paskyros prisijungimas
-const authView = document.getElementById('auth-view');
-const appView = document.getElementById('app-view');
-const loginPanel = document.getElementById('login-panel');
-const loginForm = document.getElementById('login-form');
-const loginFields = document.getElementById('login-fields');
-const loginEmail = document.getElementById('login-email');
-const loginPassword = document.getElementById('login-password');
-const loginStatus = document.getElementById('login-status');
-const accountStatus = document.getElementById('account-status');
-const showRegistrationButton = document.getElementById('show-registration');
-const logoutButton = document.getElementById('logout-button');
-const accessTokenKey = 'natomanija.accessToken';
-
-function showLoginStatus(message, state) {
-    loginStatus.textContent = message;
-    loginStatus.dataset.state = state;
-}
-
-function showAccount(user) {
-    accountStatus.textContent = `Prisijungta: ${user.name} (${user.email}).`;
-    authView.hidden = true;
-    appView.hidden = false;
-}
-
-function showAuthPanel(panel) {
-    appView.hidden = true;
-    authView.hidden = false;
-    loginPanel.hidden = panel !== loginPanel;
-    registrationPanel.hidden = panel !== registrationPanel;
-}
-
-showRegistrationButton.addEventListener('click', () => {
-    loginPassword.value = '';
-    registrationStatus.textContent = '';
-    showAuthPanel(registrationPanel);
-    document.getElementById('registration-name').focus();
-});
-
-showLoginButton.addEventListener('click', () => {
-    registrationForm.reset();
-    showLoginStatus('', '');
-    showAuthPanel(loginPanel);
-    loginEmail.focus();
-});
-
-function setLoginBusy(busy) {
-    loginFields.disabled = busy;
-    showRegistrationButton.disabled = busy;
-    loginForm.setAttribute('aria-busy', String(busy));
-}
-
-function requestCurrentUser(token) {
-    return fetch('/api/me', {
-        headers: { Authorization: `Bearer ${token}` }
-    });
-}
-
-loginForm.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (loginFields.disabled || !loginForm.reportValidity()) return;
-
-    const request = Object.fromEntries(new FormData(loginForm));
-    setLoginBusy(true);
-    showLoginStatus('Jungiamasi...', 'pending');
-
-    try {
-        const response = await fetch('/api/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(request)
-        });
-
-        if (response.status === 401) {
-            showLoginStatus('Neteisingas el. paštas arba slaptažodis.', 'error');
-            return;
-        }
-        if (!response.ok) throw new Error('Prisijungimo užklausa nepavyko.');
-
-        const { accessToken } = await response.json();
-        const accountResponse = await requestCurrentUser(accessToken);
-        if (!accountResponse.ok) throw new Error('Nepavyko patikrinti paskyros.');
-
-        const user = await accountResponse.json();
-        sessionStorage.setItem(accessTokenKey, accessToken);
-        loginForm.reset();
-        showAccount(user);
-        logoutButton.focus();
-    } catch (error) {
-        showLoginStatus('Nepavyko prisijungti. Bandykite dar kartą.', 'error');
-    } finally {
-        loginPassword.value = '';
-        setLoginBusy(false);
-    }
-});
-
-logoutButton.addEventListener('click', () => {
-    sessionStorage.removeItem(accessTokenKey);
-    accountStatus.textContent = '';
-    showAuthPanel(loginPanel);
-    showLoginStatus('Atsijungta.', 'success');
-    loginEmail.focus();
-});
-
-async function restoreLogin() {
-    try {
-        const token = sessionStorage.getItem(accessTokenKey);
-        if (!token) return;
-
-        setLoginBusy(true);
-        showLoginStatus('Tikrinamas prisijungimas...', 'pending');
-        const response = await requestCurrentUser(token);
-
-        if (response.status === 401) {
-            sessionStorage.removeItem(accessTokenKey);
-            showLoginStatus('Prisijunkite iš naujo.', 'error');
-            return;
-        }
-        if (!response.ok) throw new Error('Nepavyko patikrinti paskyros.');
-
-        showAccount(await response.json());
-    } catch (error) {
-        showLoginStatus('Nepavyko atkurti prisijungimo. Bandykite prisijungti dar kartą.', 'error');
-    } finally {
-        setLoginBusy(false);
-    }
-}
-
-restoreLogin();
-
-const form = document.getElementById('transpose-form');
-const steps = document.getElementById('steps');
-const result = document.getElementById('result');
-let latestRequest = 0;
-
-async function updateResult() {
-    const requestId = ++latestRequest;
-
-    if(!form.reportValidity()){
-        result.textContent = '';
-        return;
-    }
-
-    result.textContent = 'Transponuojama...';
-
-    try {
-        const response = await fetch("/api/transpose", {
-            method: 'POST',
-            body: new URLSearchParams(new FormData(form))
-        });
-        const text = await response.text();
-        if(requestId !== latestRequest) return;
-
-        result.textContent = text;
-
-    } catch (error) {
-        if(requestId !== latestRequest) return;
-        result.textContent = 'Klaida: nepavyko susisiekti su serveriu.';
-    }
-}
-
-form.addEventListener('submit', event => {
-    event.preventDefault();
-    updateResult();
-});
-document.getElementById("plus").addEventListener('click', () => {
-    steps.value = parseInt(steps.value) + 1;
-    updateResult();
-});
-document.getElementById("minus").addEventListener('click', () => {
-    steps.value = parseInt(steps.value) - 1;
-    updateResult();
-});
-steps.addEventListener("change", updateResult);
-
-
-//Antra forma
-const keyForm = document.getElementById('transpose-by-key-form');
-const keyResult = document.getElementById('key-result');
-let latestKeyRequest = 0;
-
-keyForm.addEventListener('submit', async event => {
-    event.preventDefault();
-    const requestId = ++latestKeyRequest;
-
-    keyResult.textContent = "Transponuojama...";
-
-    try {
-        const response = await fetch("/api/transpose-by-key", {
-            method: 'POST',
-            body: new URLSearchParams(new FormData(keyForm))
-        });
-        const text = await response.text();
-        if(requestId !== latestKeyRequest) return;
-        keyResult.textContent = text;
-    } catch (error) {
-        if(requestId !== latestKeyRequest) return;
-        keyResult.textContent = 'Klaida: Nepavyko susisiekti su serveriu:<';
-    }
-})
-
-// Bibliotekos logika
+// Erdvės ir jų bibliotekos
 const libraryForm = document.getElementById('library-form');
-const profileSelect = document.getElementById('demo-profile');
+const workspaceSelect = document.getElementById('workspace-select');
 const librarySubmit = document.getElementById('library-submit');
 const libraryStatus = document.getElementById('library-status');
+const workspaceContent = document.getElementById('workspace-content');
+const ownerPanel = document.getElementById('owner-panel');
+const membersPanel = document.getElementById('members-panel');
 const songList = document.getElementById('song-list');
 const newSongForm = document.getElementById('add-song-form');
-const newSongFields = document.getElementById('new-song-fields');
 const addSongStatus = document.getElementById('add-song-status');
+const searchForm = document.getElementById('search-form');
+const searchInput = document.getElementById('search-query');
+const memberForm = document.getElementById('member-form');
+const memberStatus = document.getElementById('member-status');
+const memberList = document.getElementById('member-list');
+let workspaces = [];
+let activeWorkspace = null;
+let libraryVersion = 0;
+let libraryBusy = false;
 
-libraryForm.addEventListener('submit', async event => {
-    event.preventDefault();
-
-    newSongFields.disabled = true;
-    newSongForm.reset();
-    addSongStatus.textContent = '';
-
-    librarySubmit.disabled = true;
-    profileSelect.disabled = true;
-    songList.replaceChildren();
-    libraryStatus.textContent = 'Biblioteka atidaroma...';
-
-    try {
-        const selectResponse = await fetch("/api/demo/select-user", {
-            method: 'POST',
-            body: new URLSearchParams({profile: profileSelect.value})
-        });
-        if(!selectResponse.ok){
-            throw new Error('Nepavyko gauti bibliotekos:(');
-        }
-
-        const userMessage = await selectResponse.text();
-        const libraryResponse = await fetch("/api/songs");
-
-        if(!libraryResponse.ok){
-            throw new Error('Nepavyko gauti bibliotekos:(');
-        }
-
-        const songs = await libraryResponse.json();
-        for (const song of songs){
-            songList.appendChild(createSongItem(song));
-        }
-
-        libraryStatus.textContent = songs.length === 0 ? `${userMessage}. Biblioteka tuščia.` : userMessage;
-        newSongFields.disabled = false;
-    } catch (error) {
-        libraryStatus.textContent = error.message;
-    } finally {
-        librarySubmit.disabled = false;
-        profileSelect.disabled = false;
-    }
-})
-
-function createSongItem(song) {
-    const item = document.createElement('li');
-    const description = document.createElement('p');
-
-    description.textContent = `${song.artist}. Tonacija: ${song.originalKey}. ` +
-        `Akordai: ${song.progression}`;
-
-    const editFrom = document.createElement('form');
-    const label = document.createElement('label');
-    label.textContent = 'Pavadinimas';
-
-    const titleInput = document.createElement('input');
-    titleInput.value = song.title;
-    titleInput.required = true;
-    titleInput.maxLength = 255;
-    label.appendChild(titleInput);
-
-    const saveButton = document.createElement('button');
-    saveButton.type = 'submit';
-    saveButton.textContent = 'Išsaugoti';
-
-    const message = document.createElement('p')
-    message.setAttribute('aria-live', 'polite');
-
-    editFrom.append(label, saveButton);
-    item.append(editFrom, description, message);
-
-    editFrom.addEventListener('submit', async event => {
-        event.preventDefault();
-
-        if(!editFrom.reportValidity()) return;
-
-        const controls = [librarySubmit, profileSelect, newSongFields, ...songList.querySelectorAll('input, button')];
-
-        controls.forEach(control => {
-            control.disabled = true;
-        });
-
-        message.textContent = 'Išsaugoma...';
-
-        try {
-            const response = await fetch(`/api/songs/${song.id}/title`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({title: titleInput.value})
-            })
-
-            if(response.status === 400) {
-                message.textContent = 'Įvesk netuščią pavadinimą iki 255 simbolių.';
-                return;
-            }
-
-            if(response.status === 401 || response.status === 404) {
-                message.textContent = 'Kūrinys neprieinamas. Pabandykite iš naujo atidaryti biblioteką.';
-                return;
-            }
-
-            if(!response.ok){
-                message.textContent = 'Nepavyko išsaugoti pavadinimo';
-                return;
-            }
-
-            const updateSong = await response.json();
-            titleInput.value = updateSong.title;
-            message.textContent = 'Pavadinimas išsaugotas!';
-        } catch (error) {
-            message.textContent = 'Nepavyko susisiekti su serveriu.';
-        } finally {
-            controls.forEach(control => {
-                control.disabled = false;
-            })
-        }
-    })
-    // transponuoti daina
-    const transposeButton = document.createElement('button');
-    transposeButton.type = 'button';
-    transposeButton.textContent = 'Pasirinkite transponavimui';
-
-    transposeButton.addEventListener('click', () => {
-        document.getElementById('startKey').value = song.originalKey;
-        document.getElementById('endKey').value = song.originalKey;
-        document.getElementById('key-progression').value = song.progression;
-
-        keyResult.textContent = 'Pasirink tikslinę tonaciją ir transponuok.';
-
-        keyForm.scrollIntoView({
-            behavior: 'smooth',
-            block: 'center'
-        });
-
-        document.getElementById('endKey').focus({
-            preventScroll: true
-        });
-    });
-
-    item.appendChild(transposeButton);
-
-    return item;
+function workspacePath(id = activeWorkspace.id) {
+    return `/api/workspaces/${id}`;
 }
 
+function setLibraryBusy(busy) {
+    libraryBusy = busy;
+    workspaceContent.disabled = busy || !activeWorkspace;
+    workspaceSelect.disabled = busy || workspaces.length === 0;
+    librarySubmit.disabled = busy;
+}
 
-// Naujo kurinio pridejimas
-profileSelect.addEventListener('change', () => {
-    newSongFields.disabled = true;
+function resetLibrary() {
+    libraryVersion++;
+    activeWorkspace = null;
+    workspaces = [];
+    workspaceSelect.replaceChildren();
     songList.replaceChildren();
-    addSongStatus.textContent = '';
-    libraryStatus.textContent =
-        'Paspauskite „Atidaryti biblioteką“, kad tęstumėte.';
+    memberList.replaceChildren();
+    ownerPanel.hidden = true;
+    membersPanel.hidden = true;
+    newSongForm.reset();
+    memberForm.reset();
+    searchForm.reset();
+    document.getElementById('transpose-form').reset();
+    document.getElementById('transpose-by-key-form').reset();
+    for (const id of ['result', 'key-result', 'library-status', 'add-song-status', 'member-status']) {
+        document.getElementById(id).textContent = '';
+    }
+    setLibraryBusy(false);
+}
+
+async function loadWorkspaces(preferredId) {
+    resetLibrary();
+    const version = libraryVersion;
+    setLibraryBusy(true);
+    showStatus(libraryStatus, 'Ieškoma jūsų erdvių...', 'pending');
+    try {
+        const data = await apiRequest('/api/workspaces');
+        if (version !== libraryVersion) return;
+        workspaces = data;
+        for (const workspace of workspaces) {
+            const option = document.createElement('option');
+            option.value = workspace.id;
+            const role = workspace.role === 'OWNER' ? 'mano erdvė' : 'bendrinama, skaitytojas';
+            option.textContent = `${workspace.name} — ${role} (#${workspace.id})`;
+            workspaceSelect.append(option);
+        }
+        if (workspaces.length === 0) {
+            showStatus(libraryStatus, 'Prieinamų erdvių nėra.');
+            return;
+        }
+        if (workspaces.some(workspace => String(workspace.id) === String(preferredId))) {
+            workspaceSelect.value = preferredId;
+        }
+        // openWorkspace turi savo versiją ir užbaigia laukimo būseną.
+        await openWorkspace();
+    } catch (error) {
+        if (version === libraryVersion) showStatus(libraryStatus, error.message, 'error');
+    } finally {
+        if (version === libraryVersion) setLibraryBusy(false);
+    }
+}
+
+async function openWorkspace() {
+    const selected = workspaces.find(workspace => String(workspace.id) === workspaceSelect.value);
+    if (!selected) return;
+    const version = ++libraryVersion;
+    activeWorkspace = selected;
+    songList.replaceChildren();
+    memberList.replaceChildren();
+    ownerPanel.hidden = true;
+    membersPanel.hidden = true;
+    newSongForm.reset();
+    memberForm.reset();
+    searchForm.reset();
+    showStatus(addSongStatus, '');
+    showStatus(memberStatus, '');
+    document.getElementById('result').textContent = '';
+    document.getElementById('key-result').textContent = '';
+    setLibraryBusy(true);
+    showStatus(libraryStatus, 'Biblioteka atidaroma...', 'pending');
+    try {
+        const workspace = await apiRequest(workspacePath(selected.id));
+        const [songs, members] = await Promise.all([
+            apiRequest(workspacePath(selected.id) + '/songs'),
+            workspace.role === 'OWNER' ? apiRequest(workspacePath(selected.id) + '/members') : Promise.resolve([])
+        ]);
+        if (version !== libraryVersion) return;
+        activeWorkspace = workspace;
+        ownerPanel.hidden = workspace.role !== 'OWNER';
+        membersPanel.hidden = workspace.role !== 'OWNER';
+        renderSongs(songs);
+        renderMembers(members);
+    } catch (error) {
+        if (version !== libraryVersion) return;
+        activeWorkspace = null;
+        showStatus(libraryStatus, error.message + ' Galite atnaujinti erdvių sąrašą.', 'error');
+    } finally {
+        if (version === libraryVersion) setLibraryBusy(false);
+    }
+}
+
+libraryForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!libraryBusy) loadWorkspaces(workspaceSelect.value);
 });
+workspaceSelect.addEventListener('change', () => {
+    if (!libraryBusy) openWorkspace();
+});
+
+async function refreshSongs(version) {
+    const songs = await apiRequest(workspacePath() + '/songs?q=' + encodeURIComponent(searchInput.value.trim()));
+    if (version === libraryVersion) renderSongs(songs);
+}
+
+function renderSongs(songs) {
+    songList.replaceChildren();
+    for (const song of songs) songList.append(createSongItem(song));
+    const role = activeWorkspace.role === 'OWNER' ? 'Savininko prieiga.' : 'Skaitytojo prieiga.';
+    showStatus(libraryStatus, `${role} Rasta kūrinių: ${songs.length}.`, 'success');
+}
+
+searchForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (libraryBusy || !activeWorkspace || !searchForm.reportValidity()) return;
+    const version = libraryVersion;
+    setLibraryBusy(true);
+    try {
+        await refreshSongs(version);
+    } catch (error) {
+        if (version === libraryVersion) showStatus(libraryStatus, error.message, 'error');
+    } finally {
+        if (version === libraryVersion) setLibraryBusy(false);
+    }
+});
+
+function songRequest(form) {
+    const request = Object.fromEntries(new FormData(form));
+    request.bpm = request.bpm === '' ? null : Number(request.bpm);
+    return request;
+}
 
 newSongForm.addEventListener('submit', async event => {
     event.preventDefault();
-
-    if (!newSongForm.reportValidity()) return;
-
-    const request = Object.fromEntries(new FormData(newSongForm));
-
-    const controls = [
-        librarySubmit,
-        profileSelect,
-        newSongFields,
-        ...songList.querySelectorAll('input, button')
-    ];
-
-    controls.forEach(control => {
-        control.disabled = true;
-    });
-
-    addSongStatus.textContent = 'Kūrinys pridedamas...';
-
+    if (libraryBusy || !activeWorkspace || !newSongForm.reportValidity()) return;
+    const request = songRequest(newSongForm); // Prieš išjungiant fieldset.
+    const version = libraryVersion;
+    setLibraryBusy(true);
+    showStatus(addSongStatus, 'Kūrinys pridedamas...', 'pending');
     try {
-        const response = await fetch('/api/songs', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(request)
-        });
-
-        if (response.status === 401) {
-            addSongStatus.textContent =
-                'Iš naujo pasirink naudotoją ir atidaryk biblioteką.';
-            return;
-        }
-
-        if (response.status === 400) {
-            addSongStatus.textContent =
-                'Patikrink tonaciją, akordus ir laukų ilgį (iki 255 simbolių).';
-            return;
-        }
-
-        if (!response.ok) {
-            addSongStatus.textContent = 'Nepavyko pridėti kūrinio.';
-            return;
-        }
-
-        const song = await response.json();
-        songList.appendChild(createSongItem(song));
-
+        await apiRequest(workspacePath() + '/songs', { method: 'POST', body: request });
+        if (version !== libraryVersion) return;
         newSongForm.reset();
-        libraryStatus.textContent = 'Biblioteka atnaujinta.';
-        addSongStatus.textContent = 'Kūrinys pridėtas.';
+        await refreshSongs(version);
+        if (version === libraryVersion) showStatus(addSongStatus, 'Kūrinys pridėtas.', 'success');
     } catch (error) {
-        addSongStatus.textContent = 'Nepavyko susisiekti su serveriu.';
+        if (version === libraryVersion) showStatus(addSongStatus, error.message, 'error');
     } finally {
-        controls.forEach(control => {
-            control.disabled = false;
-        });
+        if (version === libraryVersion) setLibraryBusy(false);
     }
 });
 
+// Naudotojo tekstas visur įrašomas per textContent arba value, o ne innerHTML.
+function createField(caption, name, value, type = 'text') {
+    const label = document.createElement('label');
+    label.textContent = caption;
+    const input = document.createElement(name === 'progression' ? 'textarea' : 'input');
+    input.name = name;
+    input.value = value ?? '';
+    if (input.tagName === 'INPUT') input.type = type;
+    if (type !== 'number') input.maxLength = name === 'progression' ? 10000 : name === 'originalKey' ? 3 : 255;
+    if (name === 'title') input.required = true;
+    if (type === 'number') { input.min = '1'; input.step = '1'; }
+    label.append(input);
+    return label;
+}
+
+function createSongItem(song) {
+    const item = document.createElement('li');
+    const title = document.createElement('h3');
+    title.textContent = song.title;
+    const description = document.createElement('p');
+    description.textContent = `Autorius: ${song.artist || '—'}. Tonacija: ${song.originalKey || '—'}. BPM: ${song.bpm || '—'}.`;
+    const chords = document.createElement('p');
+    chords.textContent = `Akordai: ${song.progression || 'Nepridėti'}`;
+    item.append(title, description, chords);
+
+    if (activeWorkspace.role === 'OWNER') {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = 'Redaguoti kūrinį';
+        const editForm = document.createElement('form');
+        editForm.className = 'song-editor';
+        editForm.append(
+            createField('Pavadinimas', 'title', song.title),
+            createField('Autorius', 'artist', song.artist),
+            createField('Pradinė tonacija', 'originalKey', song.originalKey),
+            createField('Akordų seka', 'progression', song.progression),
+            createField('BPM', 'bpm', song.bpm, 'number')
+        );
+        const save = document.createElement('button');
+        save.type = 'submit';
+        save.textContent = 'Išsaugoti';
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Ištrinti kūrinį';
+        const message = document.createElement('p');
+        message.className = 'status';
+        message.setAttribute('aria-live', 'polite');
+        editForm.append(save, remove);
+        details.append(summary, editForm, message);
+        item.append(details);
+
+        editForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (libraryBusy || !editForm.reportValidity()) return;
+            const request = songRequest(editForm);
+            const version = libraryVersion;
+            setLibraryBusy(true);
+            showStatus(message, 'Išsaugoma...', 'pending');
+            try {
+                await apiRequest(workspacePath() + `/songs/${song.id}`, { method: 'PUT', body: request });
+                if (version === libraryVersion) await refreshSongs(version);
+            } catch (error) {
+                if (version === libraryVersion) showStatus(message, error.message, 'error');
+            } finally {
+                if (version === libraryVersion) setLibraryBusy(false);
+            }
+        });
+        remove.addEventListener('click', async () => {
+            if (libraryBusy || !confirm(`Ištrinti kūrinį „${song.title}“?`)) return;
+            const version = libraryVersion;
+            setLibraryBusy(true);
+            try {
+                await apiRequest(workspacePath() + `/songs/${song.id}`, { method: 'DELETE' });
+                if (version === libraryVersion) await refreshSongs(version);
+            } catch (error) {
+                if (version === libraryVersion) showStatus(message, error.message, 'error');
+            } finally {
+                if (version === libraryVersion) setLibraryBusy(false);
+            }
+        });
+    }
+
+    const transposeForm = document.createElement('form');
+    transposeForm.className = 'song-transpose';
+    const targetLabel = createField('Tikslinė tonacija', 'endKey', song.originalKey);
+    const targetInput = targetLabel.querySelector('input');
+    targetInput.required = true;
+    targetInput.maxLength = 3;
+    const transposeButton = document.createElement('button');
+    transposeButton.textContent = 'Transponuoti kūrinį';
+    transposeButton.type = 'submit';
+    const result = document.createElement('p');
+    result.className = 'result-box';
+    result.setAttribute('aria-live', 'polite');
+    if (!song.originalKey || !song.progression) {
+        transposeButton.disabled = true;
+        targetInput.disabled = true;
+        result.textContent = 'Transponavimui reikia pradinės tonacijos ir tekstinių akordų.';
+    }
+    transposeForm.append(targetLabel, transposeButton);
+    item.append(transposeForm, result);
+    transposeForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (libraryBusy || !transposeForm.reportValidity()) return;
+        const version = libraryVersion;
+        const endKey = targetInput.value;
+        setLibraryBusy(true);
+        result.textContent = 'Transponuojama...';
+        try {
+            const data = await apiRequest(workspacePath() + `/songs/${song.id}/transpose`, {
+                method: 'POST', body: { endKey }
+            });
+            if (version === libraryVersion) result.textContent = formatTransposition(data);
+        } catch (error) {
+            if (version === libraryVersion) result.textContent = error.message;
+        } finally {
+            if (version === libraryVersion) setLibraryBusy(false);
+        }
+    });
+    return item;
+}
+
+function renderMembers(members) {
+    memberList.replaceChildren();
+    for (const member of members) {
+        const item = document.createElement('li');
+        const text = document.createElement('span');
+        text.textContent = `${member.name} (${member.email}) — ${member.role === 'OWNER' ? 'savininkas' : 'skaitytojas'}`;
+        item.append(text);
+        if (member.role === 'READER') {
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.textContent = 'Pašalinti prieigą';
+            item.append(remove);
+            remove.addEventListener('click', async () => {
+                if (libraryBusy) return;
+                const version = libraryVersion;
+                setLibraryBusy(true);
+                try {
+                    await apiRequest(workspacePath() + `/members/${member.membershipId}`, { method: 'DELETE' });
+                    if (version !== libraryVersion) return;
+                    renderMembers(await apiRequest(workspacePath() + '/members'));
+                    if (version === libraryVersion) showStatus(memberStatus, 'Skaitytojo prieiga pašalinta.', 'success');
+                } catch (error) {
+                    if (version === libraryVersion) showStatus(memberStatus, error.message, 'error');
+                } finally {
+                    if (version === libraryVersion) setLibraryBusy(false);
+                }
+            });
+        }
+        memberList.append(item);
+    }
+}
+
+memberForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (libraryBusy || !activeWorkspace || !memberForm.reportValidity()) return;
+    const email = new FormData(memberForm).get('email');
+    const version = libraryVersion;
+    setLibraryBusy(true);
+    showStatus(memberStatus, 'Suteikiama prieiga...', 'pending');
+    try {
+        await apiRequest(workspacePath() + '/members', { method: 'POST', body: { email } });
+        if (version !== libraryVersion) return;
+        const members = await apiRequest(workspacePath() + '/members');
+        if (version !== libraryVersion) return;
+        renderMembers(members);
+        memberForm.reset();
+        showStatus(memberStatus, 'Skaitytojas pridėtas. Jis matys erdvę atnaujinęs savo erdvių sąrašą.', 'success');
+    } catch (error) {
+        if (version === libraryVersion) showStatus(memberStatus, error.message, 'error');
+    } finally {
+        if (version === libraryVersion) setLibraryBusy(false);
+    }
+});
+
+// Rankinis transponavimas priklauso pasirinktai erdvei.
+const stepForm = document.getElementById('transpose-form');
+const stepsInput = document.getElementById('steps');
+const stepResult = document.getElementById('result');
+const keyForm = document.getElementById('transpose-by-key-form');
+const keyResult = document.getElementById('key-result');
+let latestStepRequest = 0;
+let latestKeyRequest = 0;
+
+function formatTransposition(data) {
+    const interval = data.semitones > 0 ? '+' + data.semitones : data.semitones;
+    return `${interval} pustoniai | ${data.progression}`;
+}
+
+async function transposeSteps() {
+    if (!activeWorkspace || libraryBusy || !stepForm.reportValidity()) return;
+    const request = Object.fromEntries(new FormData(stepForm));
+    request.steps = Number(request.steps);
+    const version = libraryVersion;
+    const requestId = ++latestStepRequest;
+    stepResult.textContent = 'Transponuojama...';
+    try {
+        const data = await apiRequest(workspacePath() + '/transpose', { method: 'POST', body: request });
+        if (version === libraryVersion && requestId === latestStepRequest) stepResult.textContent = formatTransposition(data);
+    } catch (error) {
+        if (version === libraryVersion && requestId === latestStepRequest) stepResult.textContent = error.message;
+    }
+}
+stepForm.addEventListener('submit', event => { event.preventDefault(); transposeSteps(); });
+document.getElementById('plus').addEventListener('click', () => {
+    stepsInput.value = Number(stepsInput.value) + 1;
+    transposeSteps();
+});
+document.getElementById('minus').addEventListener('click', () => {
+    stepsInput.value = Number(stepsInput.value) - 1;
+    transposeSteps();
+});
+stepsInput.addEventListener('change', transposeSteps);
+
+keyForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!activeWorkspace || libraryBusy || !keyForm.reportValidity()) return;
+    const version = libraryVersion;
+    const requestId = ++latestKeyRequest;
+    const request = Object.fromEntries(new FormData(keyForm));
+    keyResult.textContent = 'Transponuojama...';
+    try {
+        const data = await apiRequest(workspacePath() + '/transpose-by-key', { method: 'POST', body: request });
+        if (version === libraryVersion && requestId === latestKeyRequest) keyResult.textContent = formatTransposition(data);
+    } catch (error) {
+        if (version === libraryVersion && requestId === latestKeyRequest) keyResult.textContent = error.message;
+    }
+});
+
+resetLibrary();
+restoreLogin();
