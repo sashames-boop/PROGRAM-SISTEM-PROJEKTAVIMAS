@@ -11,6 +11,8 @@ public interface WorkspaceMembershipRepository extends JpaRepository<WorkspaceMe
 
     Optional<WorkspaceMembership> findByWorkspace_IdAndUser_Id(Long workspaceId, Long userId);
 
+    Optional<WorkspaceMembership> findByUser_IdAndRole(Long userId, WorkspaceRole role);
+
     List<WorkspaceMembership> findAllByWorkspace_IdOrderById(Long workspaceId);
 
     Optional<WorkspaceMembership> findByIdAndWorkspace_Id(Long id, Long workspaceId);

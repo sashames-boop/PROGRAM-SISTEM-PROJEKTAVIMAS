@@ -82,7 +82,7 @@ class WorkspaceLibraryApiTest {
             assertError(send("GET", path, null, null), 401, "UNAUTHORIZED");
         }
         for (String path : List.of(base + "/songs", base + "/members", base + "/transpose",
-                base + "/transpose-by-key", base + "/songs/1/transpose")) {
+                base + "/transpose-by-key", base + "/songs/1/transpose", base + "/songs/1/transpose-preferred")) {
             assertError(send("POST", path, null, Map.of()), 401, "UNAUTHORIZED");
         }
         assertError(send("PUT", base + "/songs/1", null, Map.of()), 401, "UNAUTHORIZED");
@@ -768,6 +768,116 @@ class WorkspaceLibraryApiTest {
         assertError(send("GET", "/api/workspaces/ne-skaicius/songs", owner, null), 400, "INVALID_REQUEST");
         assertError(send("POST", base(owner) + "/transpose", owner,
                 Map.of("progression", "C G", "steps", 1.5)), 400, "INVALID_REQUEST");
+    }
+
+    @Test
+    void preferredTranspositionChoosesNearestCompatibleKeyAndLeavesOriginalUnchanged() throws Exception {
+        Account owner = account();
+        record Example(String start, String progression, List<String> keys, String end, int steps, String result) { }
+        List<Example> examples = List.of(
+                new Example("C", "C Am F G", List.of("D", "G"), "D", 2, "D Bm G A"),
+                new Example("C", "C Am F G", List.of("A", "E"), "A", -3, "A F#m D E"),
+                new Example("C", "C Am F G", List.of("C", "G"), "C", 0, "C Am F G"),
+                new Example("C", "C Am F G", List.of("B", "C#"), "C#", 1, "C# A#m F# G#"),
+                new Example("C", "C Am F G", List.of("F#"), "F#", 6, "F# D#m B C#"),
+                new Example("C", "C Am F G", List.of("Db", "C#"), "C#", 1, "C# A#m F# G#"),
+                new Example("C#", "C# A#m F# G#", List.of("Db", "F"), "C#", 0, "C# A#m F# G#"),
+                new Example("Am", "Am Dm E Am", List.of("Cm", "Gm", "A"), "Gm", -2, "Gm Cm D Gm"),
+                new Example("Am", "Am Dm E Am", List.of("G#m", "Bbm"), "A#m", 1, "A#m D#m F A#m"));
+
+        for (Example example : examples) {
+            SongResponse original = create(owner, Map.of("title", "Parinkimas", "originalKey", example.start(), "progression", example.progression()));
+            JsonNode settings = tree(send("PATCH", base(owner), owner, Map.of("preferredKeys", example.keys())), 200);
+            JsonNode result = tree(send("POST", base(owner) + "/songs/" + original.id() + "/transpose-preferred", owner, null), 200);
+            assertEquals(example.start(), result.get("startKey").asText());
+            assertEquals(example.end(), result.get("endKey").asText());
+            assertEquals(example.steps(), result.get("semitones").asInt());
+            assertEquals(example.result(), result.get("progression").asText());
+            assertEquals("SHARPS", result.get("notation").asText());
+            assertEquals(original, json.readValue(sendOk("GET", base(owner) + "/songs/" + original.id(), owner, null, 200), SongResponse.class));
+            assertEquals(settings, tree(send("GET", base(owner), owner, null), 200));
+        }
+    }
+
+    @Test
+    void preferredTranspositionRejectsEmptyOrWrongModePreferences() throws Exception {
+        Account owner = account();
+        SongResponse major = create(owner, Map.of("title", "Mažoras", "originalKey", "C", "progression", "C Am F G"));
+        SongResponse minor = create(owner, Map.of("title", "Minoras", "originalKey", "Am", "progression", "Am Dm E Am"));
+        for (List<String> keys : List.<List<String>>of(List.of(), List.of("Am", "Dm"))) {
+            sendOk("PATCH", base(owner), owner, Map.of("preferredKeys", keys), 200);
+            assertError(send("POST", base(owner) + "/songs/" + major.id() + "/transpose-preferred", owner, null), 409, "NO_PREFERRED_KEY");
+        }
+        sendOk("PATCH", base(owner), owner, Map.of("preferredKeys", List.of("C", "D")), 200);
+        assertError(send("POST", base(owner) + "/songs/" + minor.id() + "/transpose-preferred", owner, null), 409, "NO_PREFERRED_KEY");
+    }
+
+    @Test
+    void preferredTranspositionNeedsBothOriginalKeyAndTextChords() throws Exception {
+        Account owner = account();
+        sendOk("PATCH", base(owner), owner, Map.of("preferredKeys", List.of("D")), 200);
+        for (Map<String, Object> metadata : List.<Map<String, Object>>of(Map.of("title", "Vien pavadinimas"),
+                Map.of("title", "Tik tonacija", "originalKey", "C"), Map.of("title", "Tik akordai", "progression", "C Am F G"))) {
+            SongResponse song = create(owner, metadata);
+            assertError(send("POST", base(owner) + "/songs/" + song.id() + "/transpose-preferred", owner, null), 409, "SONG_NOT_TRANSPOSABLE");
+        }
+    }
+
+    @Test
+    void sharedSongUsesReadersOwnKeysAndSongWorkspacesNotationWithSameJwt() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        share(owner, reader);
+        SongResponse song = create(owner, Map.of("title", "Bendrinamas", "originalKey", "C", "progression", "C Am F G"));
+        sendOk("PATCH", base(owner), owner, Map.of("outputNotation", "FLATS", "preferredKeys", List.of("G")), 200);
+        sendOk("PATCH", base(reader), reader, Map.of("outputNotation", "SHARPS", "preferredKeys", List.of("Db")), 200);
+        String path = base(owner) + "/songs/" + song.id() + "/transpose-preferred";
+
+        JsonNode result = tree(send("POST", path, reader,
+                Map.of("userId", owner.user().id(), "endKey", "G", "preferredKeys", List.of("G"), "outputNotation", "SHARPS", "progression", "H")), 200);
+        assertEquals("Db", result.get("endKey").asText());
+        assertEquals(1, result.get("semitones").asInt());
+        assertEquals("FLATS", result.get("notation").asText());
+        assertEquals("Db Bbm Gb Ab", result.get("progression").asText());
+
+        JsonNode ownersResult = tree(send("POST", path, owner, null), 200);
+        assertEquals("G", ownersResult.get("endKey").asText());
+        assertEquals(-5, ownersResult.get("semitones").asInt());
+
+        sendOk("PATCH", base(reader), reader, Map.of("preferredKeys", List.of("A")), 200);
+        assertEquals("A", tree(send("POST", path, reader, null), 200).get("endKey").asText());
+        sendOk("PATCH", base(owner), owner, Map.of("outputNotation", "SHARPS"), 200);
+        sendOk("PATCH", base(reader), reader, Map.of("preferredKeys", List.of("Db")), 200);
+        assertEquals("C# A#m F# G#", tree(send("POST", path, reader, null), 200).get("progression").asText());
+        assertEquals(song, json.readValue(sendOk("GET", base(owner) + "/songs/" + song.id(), owner, null, 200), SongResponse.class));
+    }
+
+    @Test
+    void sharedSongCannotUseOwnersKeysWhenReaderHasNone() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        share(owner, reader);
+        SongResponse song = create(owner, Map.of("title", "Bendrinamas", "originalKey", "C", "progression", "C Am F G"));
+        sendOk("PATCH", base(owner), owner, Map.of("preferredKeys", List.of("D")), 200);
+        assertError(send("POST", base(owner) + "/songs/" + song.id() + "/transpose-preferred", reader, null), 409, "NO_PREFERRED_KEY");
+    }
+
+    @Test
+    void preferredTranspositionChecksWorkspaceSongAndRevokedMembership() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        Account stranger = account();
+        MemberResponse member = share(owner, reader);
+        SongResponse song = create(owner, Map.of("title", "Saugomas", "originalKey", "C", "progression", "C Am F G"));
+        sendOk("PATCH", base(reader), reader, Map.of("preferredKeys", List.of("D")), 200);
+        String path = base(owner) + "/songs/" + song.id() + "/transpose-preferred";
+        assertError(send("POST", path + "?userId=" + owner.user().id(), stranger, null), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("POST", base(reader) + "/songs/" + song.id() + "/transpose-preferred", reader, null), 404, "SONG_NOT_FOUND");
+        assertError(send("POST", base(owner) + "/songs/" + Long.MAX_VALUE + "/transpose-preferred", reader, null), 404, "SONG_NOT_FOUND");
+        assertError(send("POST", "/api/workspaces/" + Long.MAX_VALUE + "/songs/" + song.id() + "/transpose-preferred", reader, null), 404, "WORKSPACE_NOT_FOUND");
+        assertEquals("D", tree(send("POST", path, reader, null), 200).get("endKey").asText());
+        sendOk("DELETE", base(owner) + "/members/" + member.membershipId(), owner, null, 204);
+        assertError(send("POST", path, reader, null), 404, "WORKSPACE_NOT_FOUND");
     }
 
     private Account account() throws Exception {

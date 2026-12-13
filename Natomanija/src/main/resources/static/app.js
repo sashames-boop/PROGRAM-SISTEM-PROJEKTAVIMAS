@@ -20,6 +20,7 @@ const workspaceSettings = document.getElementById('workspace-settings');
 const workspaceSettingsForm = document.getElementById('workspace-settings-form');
 const workspaceNameInput = document.getElementById('workspace-name');
 const outputNotationInput = document.getElementById('output-notation');
+const preferredKeyInputs = workspaceSettingsForm.querySelectorAll('input[name="preferredKeys"]');
 const workspaceSettingsStatus = document.getElementById('workspace-settings-status');
 let workspaces = [];
 let activeWorkspace = null;
@@ -34,6 +35,14 @@ function workspaceLabel(workspace) {
     const role = workspace.role === 'OWNER' ? 'mano erdvė' : 'bendrinama, skaitytojas';
     return `${workspace.name} — ${role} (#${workspace.id})`;
 }
+
+function setPreferredKeys(keys) {
+    for (const input of preferredKeyInputs) input.checked = keys.includes(input.value);
+}
+
+document.getElementById('clear-preferred-keys').addEventListener('click', () => {
+    if (!libraryBusy) setPreferredKeys([]);
+});
 
 function setLibraryBusy(busy) {
     libraryBusy = busy;
@@ -131,6 +140,7 @@ async function openWorkspace() {
         workspaceSettingsPanel.hidden = workspace.role !== 'OWNER';
         workspaceNameInput.value = workspace.name;
         outputNotationInput.value = workspace.outputNotation;
+        setPreferredKeys(workspace.preferredKeys);
         ownerPanel.hidden = workspace.role !== 'OWNER';
         membersPanel.hidden = workspace.role !== 'OWNER';
         renderSongs(songs);
@@ -157,11 +167,12 @@ workspaceSettingsForm.addEventListener('submit', async event => {
     if (libraryBusy || !activeWorkspace || activeWorkspace.role !== 'OWNER' || !workspaceSettingsForm.reportValidity()) return;
     const name = workspaceNameInput.value;
     const outputNotation = outputNotationInput.value;
+    const preferredKeys = Array.from(preferredKeyInputs).filter(input => input.checked).map(input => input.value);
     const version = libraryVersion;
     setLibraryBusy(true);
     showStatus(workspaceSettingsStatus, 'Išsaugoma...', 'pending');
     try {
-        const updated = await apiRequest(workspacePath(), { method: 'PATCH', body: { name, outputNotation } });
+        const updated = await apiRequest(workspacePath(), { method: 'PATCH', body: { name, outputNotation, preferredKeys } });
         if (version !== libraryVersion) return;
         activeWorkspace = updated;
         workspaces = workspaces.map(workspace => workspace.id === updated.id ? updated : workspace);
@@ -169,6 +180,7 @@ workspaceSettingsForm.addEventListener('submit', async event => {
         if (option) option.textContent = workspaceLabel(updated);
         workspaceNameInput.value = updated.name;
         outputNotationInput.value = updated.outputNotation;
+        setPreferredKeys(updated.preferredKeys);
         showStatus(workspaceSettingsStatus, 'Nustatymai išsaugoti. Pasirinkta rašyba bus taikoma kitam transponavimui.', 'success');
     } catch (error) {
         if (version === libraryVersion) showStatus(workspaceSettingsStatus, error.message, 'error');
@@ -320,15 +332,21 @@ function createSongItem(song) {
     const transposeButton = document.createElement('button');
     transposeButton.textContent = 'Transponuoti kūrinį';
     transposeButton.type = 'submit';
+    const preferredButton = document.createElement('button');
+    preferredButton.textContent = 'Pritaikyti man';
+    preferredButton.type = 'button';
+    preferredButton.className = 'preferred-transpose';
+    preferredButton.title = 'Naudoja jūsų asmeninės erdvės patogias tonacijas.';
     const result = document.createElement('p');
     result.className = 'result-box';
     result.setAttribute('aria-live', 'polite');
     if (!song.originalKey || !song.progression) {
         transposeButton.disabled = true;
+        preferredButton.disabled = true;
         targetInput.disabled = true;
         result.textContent = 'Transponavimui reikia pradinės tonacijos ir tekstinių akordų.';
     }
-    transposeForm.append(targetLabel, transposeButton);
+    transposeForm.append(targetLabel, transposeButton, preferredButton);
     item.append(transposeForm, result);
     transposeForm.addEventListener('submit', async event => {
         event.preventDefault();
@@ -342,6 +360,20 @@ function createSongItem(song) {
                 method: 'POST', body: { endKey }
             });
             if (version === libraryVersion) result.textContent = formatTransposition(data);
+        } catch (error) {
+            if (version === libraryVersion) result.textContent = error.message;
+        } finally {
+            if (version === libraryVersion) setLibraryBusy(false);
+        }
+    });
+    preferredButton.addEventListener('click', async () => {
+        if (libraryBusy) return;
+        const version = libraryVersion;
+        setLibraryBusy(true);
+        result.textContent = 'Parenkama tonacija...';
+        try {
+            const data = await apiRequest(workspacePath() + `/songs/${song.id}/transpose-preferred`, { method: 'POST' });
+            if (version === libraryVersion) result.textContent = `${data.startKey} → ${data.endKey} | ${formatTransposition(data)}`;
         } catch (error) {
             if (version === libraryVersion) result.textContent = error.message;
         } finally {
