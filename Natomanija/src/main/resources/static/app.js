@@ -14,6 +14,10 @@ const searchInput = document.getElementById('search-query');
 const memberForm = document.getElementById('member-form');
 const memberStatus = document.getElementById('member-status');
 const memberList = document.getElementById('member-list');
+const workspaceSettingsPanel = document.getElementById('workspace-settings-panel');
+const workspaceNameForm = document.getElementById('workspace-name-form');
+const workspaceNameInput = document.getElementById('workspace-name');
+const workspaceNameStatus = document.getElementById('workspace-name-status');
 let workspaces = [];
 let activeWorkspace = null;
 let libraryVersion = 0;
@@ -21,6 +25,11 @@ let libraryBusy = false;
 
 function workspacePath(id = activeWorkspace.id) {
     return `/api/workspaces/${id}`;
+}
+
+function workspaceLabel(workspace) {
+    const role = workspace.role === 'OWNER' ? 'mano erdvė' : 'bendrinama, skaitytojas';
+    return `${workspace.name} — ${role} (#${workspace.id})`;
 }
 
 function setLibraryBusy(busy) {
@@ -39,6 +48,9 @@ function resetLibrary() {
     memberList.replaceChildren();
     ownerPanel.hidden = true;
     membersPanel.hidden = true;
+    workspaceSettingsPanel.hidden = true;
+    workspaceNameForm.reset();
+    showStatus(workspaceNameStatus, '');
     newSongForm.reset();
     memberForm.reset();
     searchForm.reset();
@@ -62,8 +74,7 @@ async function loadWorkspaces(preferredId) {
         for (const workspace of workspaces) {
             const option = document.createElement('option');
             option.value = workspace.id;
-            const role = workspace.role === 'OWNER' ? 'mano erdvė' : 'bendrinama, skaitytojas';
-            option.textContent = `${workspace.name} — ${role} (#${workspace.id})`;
+            option.textContent = workspaceLabel(workspace);
             workspaceSelect.append(option);
         }
         if (workspaces.length === 0) {
@@ -87,6 +98,9 @@ async function openWorkspace() {
     if (!selected) return;
     const version = ++libraryVersion;
     activeWorkspace = selected;
+    workspaceSettingsPanel.hidden = true;
+    workspaceNameForm.reset();
+    showStatus(workspaceNameStatus, '');
     songList.replaceChildren();
     memberList.replaceChildren();
     ownerPanel.hidden = true;
@@ -108,6 +122,8 @@ async function openWorkspace() {
         ]);
         if (version !== libraryVersion) return;
         activeWorkspace = workspace;
+        workspaceSettingsPanel.hidden = workspace.role !== 'OWNER';
+        workspaceNameInput.value = workspace.name;
         ownerPanel.hidden = workspace.role !== 'OWNER';
         membersPanel.hidden = workspace.role !== 'OWNER';
         renderSongs(songs);
@@ -127,6 +143,29 @@ libraryForm.addEventListener('submit', event => {
 });
 workspaceSelect.addEventListener('change', () => {
     if (!libraryBusy) openWorkspace();
+});
+
+workspaceNameForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (libraryBusy || !activeWorkspace || activeWorkspace.role !== 'OWNER' || !workspaceNameForm.reportValidity()) return;
+    const name = workspaceNameInput.value;
+    const version = libraryVersion;
+    setLibraryBusy(true);
+    showStatus(workspaceNameStatus, 'Išsaugoma...', 'pending');
+    try {
+        const updated = await apiRequest(workspacePath(), { method: 'PATCH', body: { name } });
+        if (version !== libraryVersion) return;
+        activeWorkspace = updated;
+        workspaces = workspaces.map(workspace => workspace.id === updated.id ? updated : workspace);
+        const option = Array.from(workspaceSelect.options).find(option => option.value === String(updated.id));
+        if (option) option.textContent = workspaceLabel(updated);
+        workspaceNameInput.value = updated.name;
+        showStatus(workspaceNameStatus, 'Pavadinimas išsaugotas.', 'success');
+    } catch (error) {
+        if (version === libraryVersion) showStatus(workspaceNameStatus, error.message, 'error');
+    } finally {
+        if (version === libraryVersion) setLibraryBusy(false);
+    }
 });
 
 async function refreshSongs(version) {
