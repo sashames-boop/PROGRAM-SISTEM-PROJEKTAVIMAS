@@ -27,6 +27,12 @@ public class WorkspaceController {
         return workspaces.getWorkspace(workspaceId, Long.valueOf(jwt.getSubject()));
     }
 
+    @PatchMapping("/{workspaceId}")
+    public WorkspaceResponse renameWorkspace(@PathVariable Long workspaceId, @RequestBody RenameWorkspaceRequest request, @AuthenticationPrincipal Jwt jwt) {
+        if (request == null) throw new IllegalArgumentException("Pateikite erdvės pavadinimą.");
+        return workspaces.renameWorkspace(workspaceId, Long.valueOf(jwt.getSubject()), request.name());
+    }
+
     @GetMapping("/{workspaceId}/members")
     public List<MemberResponse> getMembers(@PathVariable Long workspaceId, @AuthenticationPrincipal Jwt jwt) {
         return workspaces.getMembers(workspaceId, Long.valueOf(jwt.getSubject()));
@@ -44,6 +50,9 @@ public class WorkspaceController {
     public void removeReader(@PathVariable Long workspaceId, @PathVariable Long membershipId, @AuthenticationPrincipal Jwt jwt) {
         workspaces.removeReader(workspaceId, Long.valueOf(jwt.getSubject()), membershipId);
     }
+
+
+    public record RenameWorkspaceRequest(String name) { }
 
     public record AddReaderRequest(String email) { }
 }

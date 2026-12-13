@@ -84,8 +84,96 @@ class WorkspaceLibraryApiTest {
             assertError(send("POST", path, null, Map.of()), 401, "UNAUTHORIZED");
         }
         assertError(send("PUT", base + "/songs/1", null, Map.of()), 401, "UNAUTHORIZED");
+        assertError(send("PATCH", base, null, Map.of("name", "Pakeistas")), 401, "UNAUTHORIZED");
         assertError(send("DELETE", base + "/songs/1", null, null), 401, "UNAUTHORIZED");
         assertError(send("DELETE", base + "/members/1", null, null), 401, "UNAUTHORIZED");
+    }
+
+    @Test
+    void ownerCanRenameWorkspaceThroughHttpWithoutChangingOtherWorkspaceOrNotation() throws Exception {
+        Account owner = account();
+        Account other = account();
+
+        HttpResponse<String> response = send("PATCH", base(owner), owner, Map.of("name", "  Gitaros kūriniai  "));
+        JsonNode updated = tree(response, 200);
+        assertEquals(4, updated.size());
+        assertEquals(owner.workspaceId(), updated.get("id").asLong());
+        assertEquals("Gitaros kūriniai", updated.get("name").asText());
+        assertEquals("OWNER", updated.get("role").asText());
+        assertEquals("SHARPS", updated.get("outputNotation").asText());
+        assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
+
+        assertEquals(updated, tree(send("GET", base(owner), owner, null), 200));
+        assertEquals(updated, tree(send("GET", "/api/workspaces", owner, null), 200).get(0));
+        assertEquals("Mano biblioteka", tree(send("GET", base(other), other, null), 200).get("name").asText());
+    }
+
+    @Test
+    void readerCannotRenameSharedWorkspaceEvenWhenTheyOwnAnotherWorkspace() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        share(owner, reader);
+
+        assertError(send("PATCH", base(owner), reader, Map.of("name", "Skaitytojo pakeitimas")), 403, "FORBIDDEN");
+        assertEquals("Mano biblioteka", tree(send("GET", base(owner), owner, null), 200).get("name").asText());
+
+        sendOk("PATCH", base(owner), owner, Map.of("name", "Bendrinama biblioteka"), 200);
+        JsonNode shared = tree(send("GET", base(owner), reader, null), 200);
+        assertEquals("Bendrinama biblioteka", shared.get("name").asText());
+        assertEquals("READER", shared.get("role").asText());
+    }
+
+    @Test
+    void nonMemberCannotRenameAnotherWorkspaceBySpoofingUserId() throws Exception {
+        Account owner = account();
+        Account stranger = account();
+
+        assertError(send("PATCH", base(owner) + "?userId=" + owner.user().id(), stranger,
+                Map.of("name", "Svetimas pakeitimas")), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("PATCH", "/api/workspaces/" + Long.MAX_VALUE, owner,
+                Map.of("name", "Nerasta")), 404, "WORKSPACE_NOT_FOUND");
+        assertEquals("Mano biblioteka", tree(send("GET", base(owner), owner, null), 200).get("name").asText());
+    }
+
+    @Test
+    void missingBlankOrTooLongNameReturns400WithoutUpdatingWorkspace() throws Exception {
+        Account owner = account();
+        for (Map<String, Object> body : List.<Map<String, Object>>of(Map.of(),
+                Collections.singletonMap("name", null), Map.of("name", ""), Map.of("name", " \t "),
+                Map.of("name", "a".repeat(101)))) {
+            assertError(send("PATCH", base(owner), owner, body), 400, "VALIDATION_ERROR");
+        }
+        assertEquals("Mano biblioteka", tree(send("GET", base(owner), owner, null), 200).get("name").asText());
+    }
+
+    @Test
+    void renameAcceptsOneAndOneHundredCharacterNamesAfterTrimming() throws Exception {
+        Account owner = account();
+        String longest = "a".repeat(100);
+        assertEquals(longest, tree(send("PATCH", base(owner), owner, Map.of("name", " " + longest + " ")), 200)
+                .get("name").asText());
+        assertEquals(longest, tree(send("GET", base(owner), owner, null), 200).get("name").asText());
+        assertEquals("X", tree(send("PATCH", base(owner), owner, Map.of("name", " X ")), 200).get("name").asText());
+    }
+
+    @Test
+    void renameRejectsInvalidJsonFieldTypesAndUnsupportedContentType() throws Exception {
+        Account owner = account();
+        for (String body : List.of("{", "null", "", "{\"name\":{}}", "{\"name\":[]}")) {
+            HttpRequest request = HttpRequest.newBuilder(uri(base(owner)))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + owner.token()).header("Content-Type", "application/json")
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString(body)).build();
+            assertError(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "INVALID_REQUEST");
+        }
+        HttpRequest plain = HttpRequest.newBuilder(uri(base(owner)))
+                .timeout(Duration.ofSeconds(15))
+                .header("Authorization", "Bearer " + owner.token()).header("Content-Type", "text/plain")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString("name=Biblioteka")).build();
+        assertError(client.send(plain, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE");
+        assertError(send("PATCH", "/api/workspaces/ne-skaicius", owner,
+                Map.of("name", "Pavadinimas")), 400, "INVALID_REQUEST");
+        assertEquals("Mano biblioteka", tree(send("GET", base(owner), owner, null), 200).get("name").asText());
     }
 
     @Test
@@ -174,6 +262,7 @@ class WorkspaceLibraryApiTest {
         assertEquals(200, send("GET", path, reader, null).statusCode());
         assertEquals(204, send("DELETE", base(owner) + "/members/" + membership.membershipId(), owner, null).statusCode());
         assertError(send("GET", path, reader, null), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("PATCH", base(owner), reader, Map.of("name", "Nebegalima")), 404, "WORKSPACE_NOT_FOUND");
         assertError(send("POST", path + "/transpose", reader, Map.of("endKey", "D")), 404, "WORKSPACE_NOT_FOUND");
         assertEquals(1, tree(send("GET", "/api/workspaces", reader, null), 200).size());
         assertEquals(200, send("GET", "/api/me", reader, null).statusCode());
