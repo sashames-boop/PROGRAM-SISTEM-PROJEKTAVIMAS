@@ -28,6 +28,7 @@ class WorkspaceLibraryApiTest {
     @Autowired private SongRepository songs;
     @Autowired private WorkspaceRepository workspaces;
     @Autowired private WorkspaceMembershipRepository memberships;
+    @Autowired private WorkspaceService workspaceService;
     @Autowired private PlatformTransactionManager transactions;
     private final JsonMapper json = JsonMapper.builder().build();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -374,6 +375,128 @@ class WorkspaceLibraryApiTest {
         assertEquals(-3, keys.get("semitones").asInt());
         assertError(send("POST", base(owner) + "/transpose", reader, Map.of("progression", "H", "steps", 1)), 400, "VALIDATION_ERROR");
         assertError(send("POST", base(owner) + "/transpose", reader, Map.of("progression", "C")), 400, "VALIDATION_ERROR");
+    }
+
+    @Test
+    void flatNotationAppliesToAllTranspositionPathsWithoutChangingOtherWorkspaceOrOriginal() throws Exception {
+        Account owner = account();
+        Account other = account();
+        SongResponse original = create(owner, Map.of("title", "Originalas", "originalKey", "C", "progression", "C Am F G"));
+        workspaceService.changeOutputNotation(owner.workspaceId(), owner.user().id(), OutputNotation.FLATS);
+
+        JsonNode keys = tree(send("POST", base(owner) + "/transpose-by-key", owner,
+                Map.of("startKey", "C", "endKey", "Db", "progression", "C Am F G")), 200);
+        assertEquals("C", keys.get("startKey").asText());
+        assertEquals("Db", keys.get("endKey").asText());
+        assertEquals(1, keys.get("semitones").asInt());
+        assertEquals("FLATS", keys.get("notation").asText());
+        assertEquals("Db Bbm Gb Ab", keys.get("progression").asText());
+
+        JsonNode steps = tree(send("POST", base(owner) + "/transpose", owner,
+                Map.of("progression", "C Am F G", "steps", 1)), 200);
+        assertTrue(steps.get("startKey").isNull());
+        assertTrue(steps.get("endKey").isNull());
+        assertEquals("FLATS", steps.get("notation").asText());
+        assertEquals("Db Bbm Gb Ab", steps.get("progression").asText());
+
+        String path = base(owner) + "/songs/" + original.id();
+        assertEquals(keys, tree(send("POST", path + "/transpose", owner, Map.of("endKey", "Db")), 200));
+        assertEquals(original, json.readValue(sendOk("GET", path, owner, null, 200), SongResponse.class));
+
+        JsonNode unchanged = tree(send("POST", base(other) + "/transpose-by-key", other,
+                Map.of("startKey", "C", "endKey", "Db", "progression", "C Am F G")), 200);
+        assertEquals("SHARPS", unchanged.get("notation").asText());
+        assertEquals("C#", unchanged.get("endKey").asText());
+        assertEquals("C# A#m F# G#", unchanged.get("progression").asText());
+    }
+
+    @Test
+    void readerUsesSharedWorkspaceNotationAndSeesChangesWithTheSameJwt() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        share(owner, reader);
+        workspaceService.changeOutputNotation(owner.workspaceId(), owner.user().id(), OutputNotation.FLATS);
+
+        Map<String, Object> request = Map.of("progression", "C Am F G", "steps", 1);
+        JsonNode shared = tree(send("POST", base(owner) + "/transpose", reader, request), 200);
+        assertEquals("FLATS", shared.get("notation").asText());
+        assertEquals("Db Bbm Gb Ab", shared.get("progression").asText());
+        JsonNode personal = tree(send("POST", base(reader) + "/transpose", reader, request), 200);
+        assertEquals("SHARPS", personal.get("notation").asText());
+        assertEquals("C# A#m F# G#", personal.get("progression").asText());
+
+        workspaceService.changeOutputNotation(owner.workspaceId(), owner.user().id(), OutputNotation.SHARPS);
+        JsonNode changed = tree(send("POST", base(owner) + "/transpose", reader, request), 200);
+        assertEquals("SHARPS", changed.get("notation").asText());
+        assertEquals("C# A#m F# G#", changed.get("progression").asText());
+    }
+
+    @Test
+    void flatNotationFormatsEveryChromaticNoteAndPreservesMinorSuffixes() throws Exception {
+        Account owner = account();
+        workspaceService.changeOutputNotation(owner.workspaceId(), owner.user().id(), OutputNotation.FLATS);
+
+        JsonNode result = tree(send("POST", base(owner) + "/transpose", owner, Map.of("steps", 0,
+                "progression", "C C# D D# E F F# G G# A A# B Cm C#m Dm D#m Em Fm F#m Gm G#m Am A#m Bm")), 200);
+        assertEquals("C Db D Eb E F Gb G Ab A Bb B Cm Dbm Dm Ebm Em Fm Gbm Gm Abm Am Bbm Bm",
+                result.get("progression").asText());
+
+        JsonNode sameKey = tree(send("POST", base(owner) + "/transpose-by-key", owner,
+                Map.of("startKey", "C#", "endKey", "Db", "progression", "C# A#m")), 200);
+        assertEquals(0, sameKey.get("semitones").asInt());
+        assertEquals("Db", sameKey.get("startKey").asText());
+        assertEquals("Db", sameKey.get("endKey").asText());
+        assertEquals("Db Bbm", sameKey.get("progression").asText());
+    }
+
+    @Test
+    void flatNotationPreservesShortestIntervalsAndMinorKeyTransposition() throws Exception {
+        Account owner = account();
+        workspaceService.changeOutputNotation(owner.workspaceId(), owner.user().id(), OutputNotation.FLATS);
+
+        JsonNode down = tree(send("POST", base(owner) + "/transpose-by-key", owner,
+                Map.of("startKey", "C", "endKey", "A", "progression", "C Am F G")), 200);
+        assertEquals(-3, down.get("semitones").asInt());
+        assertEquals("A Gbm D E", down.get("progression").asText());
+
+        JsonNode six = tree(send("POST", base(owner) + "/transpose-by-key", owner,
+                Map.of("startKey", "C", "endKey", "F#", "progression", "C Am F G")), 200);
+        assertEquals(6, six.get("semitones").asInt());
+        assertEquals("Gb", six.get("endKey").asText());
+        assertEquals("Gb Ebm B Db", six.get("progression").asText());
+
+        JsonNode minor = tree(send("POST", base(owner) + "/transpose-by-key", owner,
+                Map.of("startKey", "F#m", "endKey", "G#m", "progression", "F#m Bm C#")), 200);
+        assertEquals("Gbm", minor.get("startKey").asText());
+        assertEquals("Abm", minor.get("endKey").asText());
+        assertEquals(2, minor.get("semitones").asInt());
+        assertEquals("Abm Dbm Eb", minor.get("progression").asText());
+    }
+
+    @Test
+    void requestCannotOverrideNotationStoredInTheWorkspace() throws Exception {
+        Account owner = account();
+        JsonNode result = tree(send("POST", base(owner) + "/transpose-by-key", owner,
+                Map.of("startKey", "C", "endKey", "Db", "progression", "C Am F G",
+                        "notation", "FLATS", "outputNotation", "FLATS")), 200);
+
+        assertEquals("SHARPS", result.get("notation").asText());
+        assertEquals("C#", result.get("endKey").asText());
+        assertEquals("C# A#m F# G#", result.get("progression").asText());
+        assertEquals("SHARPS", tree(send("GET", base(owner), owner, null), 200).get("outputNotation").asText());
+    }
+
+    @Test
+    void flatNotationDoesNotBypassInputValidationOrMissingSongData() throws Exception {
+        Account owner = account();
+        workspaceService.changeOutputNotation(owner.workspaceId(), owner.user().id(), OutputNotation.FLATS);
+        assertError(send("POST", base(owner) + "/transpose", owner,
+                Map.of("progression", "C H", "steps", 1)), 400, "VALIDATION_ERROR");
+        assertError(send("POST", base(owner) + "/transpose-by-key", owner,
+                Map.of("startKey", "C", "endKey", "Am", "progression", "C Am F G")), 400, "VALIDATION_ERROR");
+        SongResponse empty = create(owner, Map.of("title", "Be transponavimo duomenų"));
+        assertError(send("POST", base(owner) + "/songs/" + empty.id() + "/transpose", owner,
+                Map.of("endKey", "Db")), 409, "SONG_NOT_TRANSPOSABLE");
     }
 
     @Test
