@@ -92,6 +92,105 @@ class WorkspaceLibraryApiTest {
     }
 
     @Test
+    void ownerCanSaveNameAndNotationTogetherAndImmediatelyUseThemForTransposition() throws Exception {
+        Account owner = account();
+        Account other = account();
+        SongResponse original = create(owner, Map.of("title", "Originalas", "originalKey", "C", "progression", "C Am F G"));
+
+        JsonNode updated = tree(send("PATCH", base(owner), owner,
+                Map.of("name", "  Gitaros biblioteka  ", "outputNotation", "FLATS")), 200);
+        assertEquals("Gitaros biblioteka", updated.get("name").asText());
+        assertEquals("FLATS", updated.get("outputNotation").asText());
+        assertEquals("OWNER", updated.get("role").asText());
+        assertEquals(updated, tree(send("GET", base(owner), owner, null), 200));
+        assertEquals(updated, tree(send("GET", "/api/workspaces", owner, null), 200).get(0));
+
+        JsonNode result = tree(send("POST", base(owner) + "/songs/" + original.id() + "/transpose", owner,
+                Map.of("endKey", "Db")), 200);
+        assertEquals("Db Bbm Gb Ab", result.get("progression").asText());
+        assertEquals("FLATS", result.get("notation").asText());
+        assertEquals(original, json.readValue(sendOk("GET", base(owner) + "/songs/" + original.id(), owner, null, 200), SongResponse.class));
+
+        JsonNode untouched = tree(send("GET", base(other), other, null), 200);
+        assertEquals("Mano biblioteka", untouched.get("name").asText());
+        assertEquals("SHARPS", untouched.get("outputNotation").asText());
+    }
+
+    @Test
+    void partialSettingsPatchLeavesMissingAndNullFieldsUnchanged() throws Exception {
+        Account owner = account();
+        sendOk("PATCH", base(owner), owner, Map.of("name", "Gitaros biblioteka"), 200);
+
+        JsonNode notationOnly = tree(send("PATCH", base(owner), owner, Map.of("outputNotation", "FLATS")), 200);
+        assertEquals("Gitaros biblioteka", notationOnly.get("name").asText());
+        assertEquals("FLATS", notationOnly.get("outputNotation").asText());
+
+        JsonNode nameOnly = tree(send("PATCH", base(owner), owner, Map.of("name", "Naujas pavadinimas")), 200);
+        assertEquals("FLATS", nameOnly.get("outputNotation").asText());
+
+        Map<String, Object> nullable = new HashMap<>();
+        nullable.put("name", null);
+        nullable.put("outputNotation", "SHARPS");
+        JsonNode unchangedName = tree(send("PATCH", base(owner), owner, nullable), 200);
+        assertEquals("Naujas pavadinimas", unchangedName.get("name").asText());
+        assertEquals("SHARPS", unchangedName.get("outputNotation").asText());
+
+        nullable.put("name", "Dar vienas pavadinimas");
+        nullable.put("outputNotation", null);
+        JsonNode unchangedNotation = tree(send("PATCH", base(owner), owner, nullable), 200);
+        assertEquals("Dar vienas pavadinimas", unchangedNotation.get("name").asText());
+        assertEquals("SHARPS", unchangedNotation.get("outputNotation").asText());
+        assertEquals(unchangedNotation, tree(send("GET", base(owner), owner, null), 200));
+    }
+
+    @Test
+    void invalidCombinedSettingsNeverSaveOnlyOneField() throws Exception {
+        Account owner = account();
+        JsonNode before = tree(send("GET", base(owner), owner, null), 200);
+        for (String invalidName : List.of(" ", "a".repeat(101))) {
+            assertError(send("PATCH", base(owner), owner,
+                    Map.of("name", invalidName, "outputNotation", "FLATS")), 400, "VALIDATION_ERROR");
+            assertEquals(before, tree(send("GET", base(owner), owner, null), 200));
+        }
+        for (Object invalidNotation : List.of("NEZINOMA", "flats", "", 0, 1, true, Map.of(), List.of("FLATS"))) {
+            assertError(send("PATCH", base(owner), owner,
+                    Map.of("name", "Negali išsisaugoti", "outputNotation", invalidNotation)), 400, "INVALID_REQUEST");
+            assertEquals(before, tree(send("GET", base(owner), owner, null), 200));
+        }
+    }
+
+    @Test
+    void combinedSettingsRequireOwnershipAndReaderCanSeeOwnersSavedChanges() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        Account stranger = account();
+        share(owner, reader);
+        Map<String, Object> settings = Map.of("name", "Bendrinama biblioteka", "outputNotation", "FLATS");
+
+        assertError(send("PATCH", base(owner), reader, settings), 403, "FORBIDDEN");
+        assertError(send("PATCH", base(owner), stranger, settings), 404, "WORKSPACE_NOT_FOUND");
+        assertEquals("Mano biblioteka", tree(send("GET", base(owner), owner, null), 200).get("name").asText());
+        sendOk("PATCH", base(owner), owner, settings, 200);
+
+        JsonNode shared = tree(send("GET", base(owner), reader, null), 200);
+        assertEquals("Bendrinama biblioteka", shared.get("name").asText());
+        assertEquals("FLATS", shared.get("outputNotation").asText());
+        assertEquals("READER", shared.get("role").asText());
+    }
+
+    @Test
+    void emptySettingsOrOnlyUnsupportedFieldsAreRejected() throws Exception {
+        Account owner = account();
+        JsonNode before = tree(send("GET", base(owner), owner, null), 200);
+        for (Map<String, Object> request : List.<Map<String, Object>>of(Map.of(),
+                Collections.singletonMap("name", null), Collections.singletonMap("outputNotation", null),
+                Map.of("role", "OWNER"), Map.of("preferredKeys", List.of("C")))) {
+            assertError(send("PATCH", base(owner), owner, request), 400, "VALIDATION_ERROR");
+        }
+        assertEquals(before, tree(send("GET", base(owner), owner, null), 200));
+    }
+
+    @Test
     void ownerCanRenameWorkspaceThroughHttpWithoutChangingOtherWorkspaceOrNotation() throws Exception {
         Account owner = account();
         Account other = account();

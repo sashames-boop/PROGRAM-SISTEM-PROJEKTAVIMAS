@@ -1,6 +1,7 @@
 package org.example.controller;
 
 import org.example.workspace.MemberResponse;
+import org.example.workspace.OutputNotation;
 import org.example.workspace.WorkspaceResponse;
 import org.example.workspace.WorkspaceService;
 import org.springframework.http.HttpStatus;
@@ -28,9 +29,9 @@ public class WorkspaceController {
     }
 
     @PatchMapping("/{workspaceId}")
-    public WorkspaceResponse renameWorkspace(@PathVariable Long workspaceId, @RequestBody RenameWorkspaceRequest request, @AuthenticationPrincipal Jwt jwt) {
-        if (request == null) throw new IllegalArgumentException("Pateikite erdvės pavadinimą.");
-        return workspaces.renameWorkspace(workspaceId, Long.valueOf(jwt.getSubject()), request.name());
+    public WorkspaceResponse updateSettings(@PathVariable Long workspaceId, @RequestBody WorkspaceSettingsRequest request, @AuthenticationPrincipal Jwt jwt) {
+        if (request == null) throw new IllegalArgumentException("Pateikite erdvės nustatymus.");
+        return workspaces.updateSettings(workspaceId, Long.valueOf(jwt.getSubject()), request.name(), request.outputNotation());
     }
 
     @GetMapping("/{workspaceId}/members")
@@ -52,7 +53,7 @@ public class WorkspaceController {
     }
 
 
-    public record RenameWorkspaceRequest(String name) { }
+    public record WorkspaceSettingsRequest(String name, OutputNotation outputNotation) { }
 
     public record AddReaderRequest(String email) { }
 }

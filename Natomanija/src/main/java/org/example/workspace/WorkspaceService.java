@@ -41,25 +41,33 @@ public class WorkspaceService {
 
     @Transactional
     public WorkspaceResponse renameWorkspace(Long workspaceId, Long userId, String name) {
-        WorkspaceMembership membership = access.requireOwner(workspaceId, userId);
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Erdvės pavadinimas turi būti pateiktas.");
-        }
-        String trimmedName = name.trim();
-        if (trimmedName.length() > 100) {
-            throw new IllegalArgumentException("Erdvės pavadinimas negali viršyti 100 simbolių.");
-        }
-        membership.getWorkspace().setName(trimmedName);
-        return WorkspaceResponse.from(membership);
+        return updateSettings(workspaceId, userId, name, null);
     }
 
     @Transactional
     public WorkspaceResponse changeOutputNotation(Long workspaceId, Long userId, OutputNotation notation) {
+        return updateSettings(workspaceId, userId, null, notation);
+    }
+
+    @Transactional
+    public WorkspaceResponse updateSettings(Long workspaceId, Long userId, String name, OutputNotation notation) {
         WorkspaceMembership membership = access.requireOwner(workspaceId, userId);
-        if (notation == null) {
-            throw new IllegalArgumentException("Pasirinkite rezultato rašybą: '#' arba 'b'(C# <-> Bb).");
+        if (name == null && notation == null) {
+            throw new IllegalArgumentException("Pateikite bent vieną erdvės nustatymą.");
         }
-        membership.getWorkspace().setNotation(notation);
+
+        String trimmedName = null;
+        if (name != null) {
+            if (name.isBlank()) throw new IllegalArgumentException("Erdvės pavadinimas turi būti pateiktas.");
+            trimmedName = name.trim();
+            if (trimmedName.length() > 100) {
+                throw new IllegalArgumentException("Erdvės pavadinimas negali viršyti 100 simbolių.");
+            }
+        }
+
+        Workspace workspace = membership.getWorkspace();
+        if (trimmedName != null) workspace.setName(trimmedName);
+        if (notation != null) workspace.setNotation(notation);
         return WorkspaceResponse.from(membership);
     }
 
