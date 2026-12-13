@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="style.css?v=5">
     <title>Natomanija</title>
 </head>
 <body>
@@ -71,133 +71,144 @@
         <p id="account-status"></p>
         <button type="button" id="logout-button">Atsijungti</button>
     </section>
-    <section class="panel workspace-panel">
-        <h2>Jūsų erdvės</h2>
-        <form id="library-form" class="library-picker">
-            <div class="field">
-                <label for="workspace-select">Biblioteka</label>
-                <select id="workspace-select" disabled></select>
-            </div>
-            <button id="library-submit" type="submit">Atnaujinti erdves</button>
-        </form>
-        <p id="library-status" class="status" aria-live="polite"></p>
-    </section>
-
-    <fieldset id="workspace-content" disabled>
-        <legend class="visually-hidden">Pasirinktos erdvės turinys</legend>
-        <section id="workspace-settings-panel" class="panel workspace-panel" hidden>
-            <h2 id="workspace-name-title">Erdvės pavadinimas</h2>
-            <form id="workspace-name-form" class="library-picker" aria-labelledby="workspace-name-title">
-                <div class="field">
-                    <label for="workspace-name">Pavadinimas</label>
-                    <input id="workspace-name" name="name" maxlength="100" required>
-                </div>
-                <button type="submit">Išsaugoti pavadinimą</button>
-            </form>
-            <p id="workspace-name-status" class="status" aria-live="polite"></p>
-        </section>
-
-        <div class="transposition-grid">
-            <section class="panel">
-                <h2>Transponavimas per poslinkį</h2>
-                <form id="transpose-form">
+    <div class="workspace-layout">
+        <div class="workspace-main">
+            <section class="panel workspace-panel">
+                <h2>Jūsų erdvės</h2>
+                <form id="library-form" class="library-picker">
                     <div class="field">
-                        <label for="progression">Akordų seka</label>
-                        <textarea id="progression" name="progression" maxlength="10000" required>C Am F G</textarea>
+                        <label for="workspace-select">Biblioteka</label>
+                        <select id="workspace-select" disabled></select>
                     </div>
-                    <div class="field">
-                        <label for="steps">Poslinkis pustoniais</label>
-                        <div class="stepper">
-                            <button type="button" id="minus" aria-label="Sumažinti poslinkį">−</button>
-                            <input id="steps" name="steps" type="number" value="0" min="-2147483648" max="2147483647" required>
-                            <button type="button" id="plus" aria-label="Padidinti poslinkį">+</button>
-                        </div>
-                    </div>
-                    <button type="submit">Transponuoti</button>
+                    <button id="library-submit" type="submit">Atnaujinti erdves</button>
                 </form>
-                <p id="result" class="result-box" aria-live="polite"></p>
+                <p id="library-status" class="status" aria-live="polite"></p>
             </section>
-            <section class="panel">
-                <h2>Transponavimas pagal tonaciją</h2>
-                <form id="transpose-by-key-form">
-                    <div class="key-fields">
+
+            <fieldset id="workspace-content" disabled>
+                <legend class="visually-hidden">Pasirinktos erdvės turinys</legend>
+                <section id="workspace-settings-panel" class="panel workspace-panel" hidden>
+                    <h2 id="workspace-name-title">Erdvės pavadinimas</h2>
+                    <form id="workspace-name-form" class="library-picker" aria-labelledby="workspace-name-title">
                         <div class="field">
-                            <label for="startKey">Pradinė tonacija</label>
-                            <input id="startKey" name="startKey" maxlength="3" value="C" required>
+                            <label for="workspace-name">Pavadinimas</label>
+                            <input id="workspace-name" name="name" maxlength="100" required>
                         </div>
+                        <button type="submit">Išsaugoti pavadinimą</button>
+                    </form>
+                    <p id="workspace-name-status" class="status" aria-live="polite"></p>
+                </section>
+
+
+
+                <section class="panel">
+                    <h2>Kūrinių biblioteka</h2>
+                    <form id="search-form" class="library-picker">
                         <div class="field">
-                            <label for="endKey">Tikslinė tonacija</label>
-                            <input id="endKey" name="endKey" maxlength="3" value="A" required>
+                            <label for="search-query">Paieška pagal pavadinimą arba autorių</label>
+                            <input id="search-query" name="q" type="search" maxlength="255">
                         </div>
+                        <button type="submit">Ieškoti</button>
+                    </form>
+
+                    <div id="owner-panel" hidden>
+                        <form id="add-song-form">
+                            <fieldset id="new-song-fields">
+                                <legend>Pridėti kūrinį</legend>
+                                <div class="field">
+                                    <label for="new-title">Pavadinimas</label>
+                                    <input id="new-title" name="title" maxlength="255" required>
+                                </div>
+                                <div class="field">
+                                    <label for="new-artist">Autorius (neprivaloma)</label>
+                                    <input id="new-artist" name="artist" maxlength="255">
+                                </div>
+                                <div class="field">
+                                    <label for="new-key">Pradinė tonacija (neprivaloma)</label>
+                                    <input id="new-key" name="originalKey" maxlength="3">
+                                </div>
+                                <div class="field">
+                                    <label for="new-bpm">BPM (neprivaloma)</label>
+                                    <input id="new-bpm" name="bpm" type="number" min="1" step="1">
+                                </div>
+                                <div class="field field-wide">
+                                    <label for="new-progression">Akordų seka (neprivaloma)</label>
+                                    <textarea id="new-progression" name="progression" maxlength="10000"></textarea>
+                                </div>
+                                <button type="submit">Pridėti kūrinį</button>
+                            </fieldset>
+                        </form>
+                        <p id="add-song-status" class="status" aria-live="polite"></p>
                     </div>
-                    <div class="field">
-                        <label for="key-progression">Akordų seka</label>
-                        <textarea id="key-progression" name="progression" maxlength="10000" required>C Am F G</textarea>
-                    </div>
-                    <button type="submit">Transponuoti į pasirinktą tonaciją</button>
-                </form>
-                <p id="key-result" class="result-box" aria-live="polite"></p>
-            </section>
+                    <ul id="song-list"></ul>
+                </section>
+
+                <section id="members-panel" class="panel members-panel" hidden>
+                    <h2>Dalijimasis biblioteka</h2>
+                    <p class="form-hint">Suteikite skaitytojo prieigą jau užsiregistravusiam žmogui. Jis galės peržiūrėti ir transponuoti kūrinius.</p>
+                    <form id="member-form" class="library-picker">
+                        <div class="field">
+                            <label for="member-email">Skaitytojo el. paštas</label>
+                            <input id="member-email" name="email" type="email" maxlength="254" required>
+                        </div>
+                        <button type="submit">Pridėti skaitytoją</button>
+                    </form>
+                    <p id="member-status" class="status" aria-live="polite"></p>
+                    <ul id="member-list"></ul>
+                </section>
+            </fieldset>
         </div>
 
-        <section class="panel">
-            <h2>Kūrinių biblioteka</h2>
-            <form id="search-form" class="library-picker">
-                <div class="field">
-                    <label for="search-query">Paieška pagal pavadinimą arba autorių</label>
-                    <input id="search-query" name="q" type="search" maxlength="255">
+        <aside class="transposition-sidebar" aria-label="Transponavimo modulis">
+            <fieldset id="transposition-fields" disabled>
+                <legend class="visually-hidden">Pasirinktos erdvės transponavimas</legend>
+                <div class="transposition-grid">
+                    <section class="panel">
+                        <h2>Transponavimas per poslinkį</h2>
+                        <form id="transpose-form">
+                            <div class="field">
+                                <label for="progression">Akordų seka</label>
+                                <textarea id="progression" name="progression" maxlength="10000" required>C Am F G</textarea>
+                            </div>
+                            <div class="field">
+                                <label for="steps">Poslinkis pustoniais</label>
+                                <div class="stepper">
+                                    <button type="button" id="minus" aria-label="Sumažinti poslinkį">−</button>
+                                    <input id="steps" name="steps" type="number" value="0" min="-2147483648" max="2147483647" required>
+                                    <button type="button" id="plus" aria-label="Padidinti poslinkį">+</button>
+                                </div>
+                            </div>
+                            <button type="submit">Transponuoti</button>
+                        </form>
+                        <p id="result" class="result-box" aria-live="polite"></p>
+                    </section>
+                    <section class="panel">
+                        <h2>Transponavimas pagal tonaciją</h2>
+                        <form id="transpose-by-key-form">
+                            <div class="key-fields">
+                                <div class="field">
+                                    <label for="startKey">Pradinė tonacija</label>
+                                    <input id="startKey" name="startKey" maxlength="3" value="C" required>
+                                </div>
+                                <div class="field">
+                                    <label for="endKey">Tikslinė tonacija</label>
+                                    <input id="endKey" name="endKey" maxlength="3" value="A" required>
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label for="key-progression">Akordų seka</label>
+                                <textarea id="key-progression" name="progression" maxlength="10000" required>C Am F G</textarea>
+                            </div>
+                            <button type="submit">Transponuoti į pasirinktą tonaciją</button>
+                        </form>
+                        <p id="key-result" class="result-box" aria-live="polite"></p>
+                    </section>
                 </div>
-                <button type="submit">Ieškoti</button>
-            </form>
-
-            <div id="owner-panel" hidden>
-                <form id="add-song-form">
-                    <fieldset id="new-song-fields">
-                        <legend>Pridėti kūrinį</legend>
-                        <div class="field">
-                            <label for="new-title">Pavadinimas</label>
-                            <input id="new-title" name="title" maxlength="255" required>
-                        </div>
-                        <div class="field">
-                            <label for="new-artist">Autorius (neprivaloma)</label>
-                            <input id="new-artist" name="artist" maxlength="255">
-                        </div>
-                        <div class="field">
-                            <label for="new-key">Pradinė tonacija (neprivaloma)</label>
-                            <input id="new-key" name="originalKey" maxlength="3">
-                        </div>
-                        <div class="field">
-                            <label for="new-bpm">BPM (neprivaloma)</label>
-                            <input id="new-bpm" name="bpm" type="number" min="1" step="1">
-                        </div>
-                        <div class="field field-wide">
-                            <label for="new-progression">Akordų seka (neprivaloma)</label>
-                            <textarea id="new-progression" name="progression" maxlength="10000"></textarea>
-                        </div>
-                        <button type="submit">Pridėti kūrinį</button>
-                    </fieldset>
-                </form>
-                <p id="add-song-status" class="status" aria-live="polite"></p>
-            </div>
-            <ul id="song-list"></ul>
-        </section>
-
-        <section id="members-panel" class="panel members-panel" hidden>
-            <h2>Dalijimasis biblioteka</h2>
-            <p class="form-hint">Suteikite skaitytojo prieigą jau užsiregistravusiam žmogui. Jis galės peržiūrėti ir transponuoti kūrinius.</p>
-            <form id="member-form" class="library-picker">
-                <div class="field">
-                    <label for="member-email">Skaitytojo el. paštas</label>
-                    <input id="member-email" name="email" type="email" maxlength="254" required>
-                </div>
-                <button type="submit">Pridėti skaitytoją</button>
-            </form>
-            <p id="member-status" class="status" aria-live="polite"></p>
-            <ul id="member-list"></ul>
-        </section>
-    </fieldset>
+            </fieldset>
+        </aside>
+    </div>
 </main>
 <script src="auth.js?v=3"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

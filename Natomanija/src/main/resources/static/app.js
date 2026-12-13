@@ -4,6 +4,7 @@ const workspaceSelect = document.getElementById('workspace-select');
 const librarySubmit = document.getElementById('library-submit');
 const libraryStatus = document.getElementById('library-status');
 const workspaceContent = document.getElementById('workspace-content');
+const transpositionFields = document.getElementById('transposition-fields');
 const ownerPanel = document.getElementById('owner-panel');
 const membersPanel = document.getElementById('members-panel');
 const songList = document.getElementById('song-list');
@@ -35,6 +36,7 @@ function workspaceLabel(workspace) {
 function setLibraryBusy(busy) {
     libraryBusy = busy;
     workspaceContent.disabled = busy || !activeWorkspace;
+    transpositionFields.disabled = busy || !activeWorkspace;
     workspaceSelect.disabled = busy || workspaces.length === 0;
     librarySubmit.disabled = busy;
 }
