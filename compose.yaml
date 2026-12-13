@@ -1,6 +1,29 @@
 name: natomanija
 
 services:
+  app:
+    image: natomanija:local
+    build:
+      context: .
+    environment:
+      PORT: "8080"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/natomanija
+      DB_USER: natomanija
+      DB_PASSWORD: "${DB_PASSWORD:?Nustatyk DB_PASSWORD}"
+      JWT_SECRET: "${JWT_SECRET:-}"
+      SCORE_STORAGE_PATH: /app/data/scores
+      SPRING_JPA_SHOW_SQL: "false"
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60.0
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    volumes:
+      - score_data:/app/data/scores
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+    init: true
+
   db:
     image: postgres:17
     environment:
@@ -8,7 +31,7 @@ services:
       POSTGRES_USER: natomanija
       POSTGRES_PASSWORD: "${DB_PASSWORD:?Nustatyk DB_PASSWORD}"
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -19,3 +42,4 @@ services:
 
 volumes:
   postgres_data:
+  score_data:

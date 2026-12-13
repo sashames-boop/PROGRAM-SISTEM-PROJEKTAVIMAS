@@ -1,0 +1,7 @@
+# Only source files needed to build the application are sent to Docker.
+**
+!Dockerfile
+!Natomanija/
+!Natomanija/pom.xml
+!Natomanija/src/
+!Natomanija/src/**
