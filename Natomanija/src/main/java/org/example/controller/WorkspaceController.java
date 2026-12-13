@@ -31,7 +31,7 @@ public class WorkspaceController {
     @PatchMapping("/{workspaceId}")
     public WorkspaceResponse updateSettings(@PathVariable Long workspaceId, @RequestBody WorkspaceSettingsRequest request, @AuthenticationPrincipal Jwt jwt) {
         if (request == null) throw new IllegalArgumentException("Pateikite erdvės nustatymus.");
-        return workspaces.updateSettings(workspaceId, Long.valueOf(jwt.getSubject()), request.name(), request.outputNotation());
+        return workspaces.updateSettings(workspaceId, Long.valueOf(jwt.getSubject()), request.name(), request.outputNotation(), request.preferredKeys());
     }
 
     @GetMapping("/{workspaceId}/members")
@@ -53,7 +53,7 @@ public class WorkspaceController {
     }
 
 
-    public record WorkspaceSettingsRequest(String name, OutputNotation outputNotation) { }
+    public record WorkspaceSettingsRequest(String name, OutputNotation outputNotation, List<String> preferredKeys) { }
 
     public record AddReaderRequest(String email) { }
 }

@@ -87,6 +87,7 @@ class WorkspaceLibraryApiTest {
         }
         assertError(send("PUT", base + "/songs/1", null, Map.of()), 401, "UNAUTHORIZED");
         assertError(send("PATCH", base, null, Map.of("name", "Pakeistas")), 401, "UNAUTHORIZED");
+        assertError(send("PATCH", base, null, Map.of("preferredKeys", List.of("D"))), 401, "UNAUTHORIZED");
         assertError(send("DELETE", base + "/songs/1", null, null), 401, "UNAUTHORIZED");
         assertError(send("DELETE", base + "/members/1", null, null), 401, "UNAUTHORIZED");
     }
@@ -184,7 +185,7 @@ class WorkspaceLibraryApiTest {
         JsonNode before = tree(send("GET", base(owner), owner, null), 200);
         for (Map<String, Object> request : List.<Map<String, Object>>of(Map.of(),
                 Collections.singletonMap("name", null), Collections.singletonMap("outputNotation", null),
-                Map.of("role", "OWNER"), Map.of("preferredKeys", List.of("C")))) {
+                Collections.singletonMap("preferredKeys", null), Map.of("role", "OWNER"))) {
             assertError(send("PATCH", base(owner), owner, request), 400, "VALIDATION_ERROR");
         }
         assertEquals(before, tree(send("GET", base(owner), owner, null), 200));
@@ -197,7 +198,8 @@ class WorkspaceLibraryApiTest {
 
         HttpResponse<String> response = send("PATCH", base(owner), owner, Map.of("name", "  Gitaros kūriniai  "));
         JsonNode updated = tree(response, 200);
-        assertEquals(4, updated.size());
+        assertEquals(5, updated.size());
+        assertEquals(json.readTree("[]"), updated.get("preferredKeys"));
         assertEquals(owner.workspaceId(), updated.get("id").asLong());
         assertEquals("Gitaros kūriniai", updated.get("name").asText());
         assertEquals("OWNER", updated.get("role").asText());
@@ -207,6 +209,128 @@ class WorkspaceLibraryApiTest {
         assertEquals(updated, tree(send("GET", base(owner), owner, null), 200));
         assertEquals(updated, tree(send("GET", "/api/workspaces", owner, null), 200).get(0));
         assertEquals("Mano biblioteka", tree(send("GET", base(other), other, null), 200).get("name").asText());
+    }
+
+    @Test
+    void ownerCanSaveAllSettingsTogetherAndReadCanonicalKeysFromBothEndpoints() throws Exception {
+        Account owner = account();
+        Account other = account();
+        SongResponse original = create(owner, Map.of("title", "Originalas", "originalKey", "C", "progression", "C Am F G"));
+
+        JsonNode updated = tree(send("PATCH", base(owner), owner,
+                Map.of("name", "  Gitaros biblioteka  ", "outputNotation", "FLATS",
+                        "preferredKeys", List.of(" Db ", "C#", "G", "Am", "B♭m", "A#m"))), 200);
+
+        assertEquals("Gitaros biblioteka", updated.get("name").asText());
+        assertEquals("FLATS", updated.get("outputNotation").asText());
+        assertEquals(json.readTree("[\"A#m\",\"Am\",\"C#\",\"G\"]"), updated.get("preferredKeys"));
+        assertEquals(updated, tree(send("GET", base(owner), owner, null), 200));
+        assertEquals(updated, tree(send("GET", "/api/workspaces", owner, null), 200).get(0));
+        assertEquals(original, json.readValue(sendOk("GET", base(owner) + "/songs/" + original.id(), owner, null, 200), SongResponse.class));
+        JsonNode untouched = tree(send("GET", base(other), other, null), 200);
+        assertEquals("Mano biblioteka", untouched.get("name").asText());
+        assertEquals("SHARPS", untouched.get("outputNotation").asText());
+        assertEquals(json.readTree("[]"), untouched.get("preferredKeys"));
+    }
+
+    @Test
+    void preferredKeysOnlyPatchReplacesKeysAndEmptyArrayClearsThem() throws Exception {
+        Account owner = account();
+        sendOk("PATCH", base(owner), owner,
+                Map.of("name", "Mano kūriniai", "outputNotation", "FLATS", "preferredKeys", List.of("D", "Am")), 200);
+
+        JsonNode replaced = tree(send("PATCH", base(owner), owner, Map.of("preferredKeys", List.of("G"))), 200);
+        assertEquals(json.readTree("[\"G\"]"), replaced.get("preferredKeys"));
+        assertEquals("Mano kūriniai", replaced.get("name").asText());
+        assertEquals("FLATS", replaced.get("outputNotation").asText());
+
+        sendOk("PATCH", base(owner), owner, Map.of("preferredKeys", List.of()), 200);
+        JsonNode cleared = tree(send("GET", base(owner), owner, null), 200);
+        assertEquals(json.readTree("[]"), cleared.get("preferredKeys"));
+        assertEquals("Mano kūriniai", cleared.get("name").asText());
+        assertEquals("FLATS", cleared.get("outputNotation").asText());
+    }
+
+    @Test
+    void missingOrNullPreferredKeysPreserveSavedSelection() throws Exception {
+        Account owner = account();
+        sendOk("PATCH", base(owner), owner, Map.of("preferredKeys", List.of("D", "Bm")), 200);
+        JsonNode renamed = tree(send("PATCH", base(owner), owner, Map.of("name", "Naujas pavadinimas")), 200);
+        assertEquals(json.readTree("[\"Bm\",\"D\"]"), renamed.get("preferredKeys"));
+
+        Map<String, Object> nullable = new HashMap<>();
+        nullable.put("preferredKeys", null);
+        nullable.put("outputNotation", "FLATS");
+        JsonNode changed = tree(send("PATCH", base(owner), owner, nullable), 200);
+        assertEquals(renamed.get("preferredKeys"), changed.get("preferredKeys"));
+        assertEquals("Naujas pavadinimas", changed.get("name").asText());
+        assertEquals("FLATS", changed.get("outputNotation").asText());
+
+        assertError(send("PATCH", base(owner), owner, Collections.singletonMap("preferredKeys", null)), 400, "VALIDATION_ERROR");
+        assertEquals(changed, tree(send("GET", base(owner), owner, null), 200));
+    }
+
+    @Test
+    void invalidPreferredKeysNeverPartiallySaveAnyOfTheThreeSettings() throws Exception {
+        Account owner = account();
+        sendOk("PATCH", base(owner), owner,
+                Map.of("name", "Pradinis", "outputNotation", "FLATS", "preferredKeys", List.of("G", "Am")), 200);
+        JsonNode before = tree(send("GET", base(owner), owner, null), 200);
+
+        for (String invalid : Arrays.asList(null, "", " \t ", "H", "C7", "C/G", "C D", "Am G", "C##", "a".repeat(100))) {
+            assertError(send("PATCH", base(owner), owner,
+                    Map.of("name", "Negali išsisaugoti", "outputNotation", "SHARPS", "preferredKeys", Arrays.asList("D", invalid))),
+                    400, "VALIDATION_ERROR");
+            assertEquals(before, tree(send("GET", base(owner), owner, null), 200));
+        }
+        assertError(send("PATCH", base(owner), owner,
+                Map.of("name", " ", "outputNotation", "SHARPS", "preferredKeys", List.of("D"))), 400, "VALIDATION_ERROR");
+        assertEquals(before, tree(send("GET", base(owner), owner, null), 200));
+        assertError(send("PATCH", base(owner), owner,
+                Map.of("name", "Negali išsisaugoti", "outputNotation", "UNKNOWN", "preferredKeys", List.of("D"))), 400, "INVALID_REQUEST");
+        assertEquals(before, tree(send("GET", base(owner), owner, null), 200));
+    }
+
+    @Test
+    void malformedPreferredKeysJsonIsRejectedWithoutChangingSettings() throws Exception {
+        Account owner = account();
+        sendOk("PATCH", base(owner), owner, Map.of("preferredKeys", List.of("D")), 200);
+        JsonNode before = tree(send("GET", base(owner), owner, null), 200);
+        for (Object invalid : List.of("D", 1, true, Map.of("key", "D"), List.of(List.of("D")), List.of(Map.of("key", "D")))) {
+            assertError(send("PATCH", base(owner), owner,
+                    Map.of("name", "Negali išsisaugoti", "preferredKeys", invalid)), 400, "INVALID_REQUEST");
+            assertEquals(before, tree(send("GET", base(owner), owner, null), 200));
+        }
+        HttpResponse<String> numeric = send("PATCH", base(owner), owner, Map.of("preferredKeys", List.of(1)));
+        assertEquals(400, numeric.statusCode(), numeric.body());
+        assertEquals(before, tree(send("GET", base(owner), owner, null), 200));
+    }
+
+    @Test
+    void preferredKeysApiEnforcesMembershipAndKeepsPersonalSelectionsSeparate() throws Exception {
+        Account owner = account();
+        Account reader = account();
+        Account stranger = account();
+        MemberResponse member = share(owner, reader);
+        sendOk("PATCH", base(owner), owner, Map.of("preferredKeys", List.of("G", "Am")), 200);
+
+        Map<String, Object> change = Map.of("preferredKeys", List.of("D", "Bm"));
+        assertError(send("PATCH", base(owner), reader, change), 403, "FORBIDDEN");
+        assertError(send("PATCH", base(owner) + "?userId=" + owner.user().id(), stranger, change), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("PATCH", "/api/workspaces/" + Long.MAX_VALUE, owner, change), 404, "WORKSPACE_NOT_FOUND");
+        sendOk("PATCH", base(reader), reader, change, 200);
+
+        JsonNode shared = tree(send("GET", base(owner), reader, null), 200);
+        assertEquals("READER", shared.get("role").asText());
+        assertEquals(json.readTree("[\"Am\",\"G\"]"), shared.get("preferredKeys"));
+        assertEquals(json.readTree("[\"Bm\",\"D\"]"), tree(send("GET", base(reader), reader, null), 200).get("preferredKeys"));
+        JsonNode available = tree(send("GET", "/api/workspaces", reader, null), 200);
+        assertEquals(json.readTree("[\"Bm\",\"D\"]"), available.get(0).get("preferredKeys"));
+        assertEquals(shared, available.get(1));
+
+        sendOk("DELETE", base(owner) + "/members/" + member.membershipId(), owner, null, 204);
+        assertError(send("PATCH", base(owner), reader, change), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("GET", base(owner), reader, null), 404, "WORKSPACE_NOT_FOUND");
     }
 
     @Test

@@ -56,8 +56,14 @@ public class WorkspaceService {
 
     @Transactional
     public WorkspaceResponse updateSettings(Long workspaceId, Long userId, String name, OutputNotation notation) {
+        return updateSettings(workspaceId, userId, name, notation, null);
+    }
+
+    @Transactional
+    public WorkspaceResponse updateSettings(Long workspaceId, Long userId, String name, OutputNotation notation,
+                                            Collection<String> preferredKeys) {
         WorkspaceMembership membership = access.requireOwner(workspaceId, userId);
-        if (name == null && notation == null) {
+        if (name == null && notation == null && preferredKeys == null) {
             throw new IllegalArgumentException("Pateikite bent vieną erdvės nustatymą.");
         }
 
@@ -70,15 +76,23 @@ public class WorkspaceService {
             }
         }
 
+        Set<String> normalizedKeys = preferredKeys == null ? null : normalizePreferredKeys(preferredKeys);
+
         Workspace workspace = membership.getWorkspace();
         if (trimmedName != null) workspace.setName(trimmedName);
         if (notation != null) workspace.setNotation(notation);
+        if (normalizedKeys != null) workspace.setPreferredKeys(normalizedKeys);
         return WorkspaceResponse.from(membership);
     }
 
     @Transactional
     public Set<String> changePreferredKeys(Long workspaceId, Long userId, Collection<String> keys) {
         Workspace workspace = access.requireOwner(workspaceId, userId).getWorkspace();
+        workspace.setPreferredKeys(normalizePreferredKeys(keys));
+        return workspace.getPreferredKeys();
+    }
+
+    private Set<String> normalizePreferredKeys(Collection<String> keys) {
         if (keys == null) throw new IllegalArgumentException("Tonacijų rinkinys nepateiktas. Norėdami išvalyti pasirinkimą, pateikite tuščią sąrašą.");
 
         Set<String> normalized = new HashSet<>();
@@ -90,9 +104,7 @@ public class WorkspaceService {
             normalized.add(transposition.transpose(trimmed, trimmed, trimmed));
         }
 
-        // Pirmiausia patikrinamas visas rinkinys, tik tada keičiama JPA kolekcija.
-        workspace.setPreferredKeys(normalized);
-        return workspace.getPreferredKeys();
+        return normalized;
     }
 
     public List<MemberResponse> getMembers(Long workspaceId, Long userId) {
