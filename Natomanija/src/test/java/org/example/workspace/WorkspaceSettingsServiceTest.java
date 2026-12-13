@@ -15,6 +15,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -193,5 +196,121 @@ class WorkspaceSettingsServiceTest {
         entityManager.flush();
         entityManager.clear();
         assertEquals("Mano biblioteka", workspaces.findById(workspaceId).orElseThrow().getName());
+    }
+
+    @Test
+    void newWorkspaceHasNoPreferredKeys() {
+        entityManager.flush();
+        entityManager.clear();
+        assertTrue(workspaces.findById(workspaceId).orElseThrow().getPreferredKeys().isEmpty());
+    }
+
+    @Test
+    void preferredKeysAreNormalizedDeduplicatedAndStoredSeparatelyForEachWorkspace() {
+        SongResponse original = library.addSong(workspaceId, owner.id(),
+                new SongRequest("Originalas", null, "C", "C Am F G", null));
+        service.updateSettings(workspaceId, owner.id(), "Gitaros biblioteka", OutputNotation.FLATS);
+
+        Set<String> expected = Set.of("C", "Cm", "C#", "A#m", "G");
+        assertEquals(expected, service.changePreferredKeys(workspaceId, owner.id(),
+                List.of(" c ", "Cm", " Db ", "C#", "B♭m", "A#m", "G", "G")));
+
+        entityManager.flush();
+        entityManager.clear();
+        Workspace stored = workspaces.findById(workspaceId).orElseThrow();
+        assertEquals(expected, stored.getPreferredKeys());
+        assertEquals("Gitaros biblioteka", stored.getName());
+        assertEquals(OutputNotation.FLATS, stored.getNotation());
+        assertTrue(workspaces.findById(otherWorkspaceId).orElseThrow().getPreferredKeys().isEmpty());
+        assertEquals(original, library.getSong(workspaceId, owner.id(), original.id()));
+    }
+
+    @Test
+    void allTwelveMajorAndMinorKeysCanBeStored() {
+        Set<String> expected = new java.util.HashSet<>();
+        for (String root : List.of("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")) {
+            expected.add(root);
+            expected.add(root + "m");
+        }
+
+        service.changePreferredKeys(workspaceId, owner.id(), expected);
+
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(expected, workspaces.findById(workspaceId).orElseThrow().getPreferredKeys());
+    }
+
+    @Test
+    void savingReplacesPreviousKeysAndEmptyCollectionClearsThem() {
+        service.changePreferredKeys(workspaceId, owner.id(), List.of("C", "Am"));
+        entityManager.flush();
+        entityManager.clear();
+
+        service.changePreferredKeys(workspaceId, owner.id(), List.of("D"));
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(Set.of("D"), workspaces.findById(workspaceId).orElseThrow().getPreferredKeys());
+
+        assertTrue(service.changePreferredKeys(workspaceId, owner.id(), List.of()).isEmpty());
+        entityManager.flush();
+        entityManager.clear();
+        assertTrue(workspaces.findById(workspaceId).orElseThrow().getPreferredKeys().isEmpty());
+    }
+
+    @Test
+    void invalidKeyAnywhereInCollectionDoesNotPartiallyReplaceSavedKeys() {
+        service.changePreferredKeys(workspaceId, owner.id(), List.of("C", "Am"));
+        for (String invalid : Arrays.asList(null, "", " \t ", "H", "C7", "C/G", "C D", "Am G", "C##", "Bm7", "A".repeat(100))) {
+            assertThrows(IllegalArgumentException.class, () ->
+                    service.changePreferredKeys(workspaceId, owner.id(), Arrays.asList("D", invalid)));
+            entityManager.flush();
+            entityManager.clear();
+            assertEquals(Set.of("C", "Am"), workspaces.findById(workspaceId).orElseThrow().getPreferredKeys());
+        }
+        assertThrows(IllegalArgumentException.class, () -> service.changePreferredKeys(workspaceId, owner.id(), null));
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(Set.of("C", "Am"), workspaces.findById(workspaceId).orElseThrow().getPreferredKeys());
+    }
+
+    @Test
+    void readerCannotReplaceSharedKeysButCanChangeTheirOwnKeys() {
+        service.addReader(workspaceId, owner.id(), other.email());
+        service.changePreferredKeys(workspaceId, owner.id(), List.of("C", "Am"));
+
+        LibraryException error = assertThrows(LibraryException.class, () ->
+                service.changePreferredKeys(workspaceId, other.id(), List.of("D")));
+        assertEquals(HttpStatus.FORBIDDEN, error.getStatus());
+        service.changePreferredKeys(otherWorkspaceId, other.id(), List.of("D", "Bm"));
+
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(Set.of("C", "Am"), workspaces.findById(workspaceId).orElseThrow().getPreferredKeys());
+        assertEquals(Set.of("D", "Bm"), workspaces.findById(otherWorkspaceId).orElseThrow().getPreferredKeys());
+    }
+
+    @Test
+    void nonMemberAndUnknownWorkspaceCannotHavePreferredKeysChanged() {
+        LibraryException inaccessible = assertThrows(LibraryException.class, () ->
+                service.changePreferredKeys(workspaceId, other.id(), List.of("D")));
+        LibraryException missing = assertThrows(LibraryException.class, () ->
+                service.changePreferredKeys(Long.MAX_VALUE, owner.id(), List.of("D")));
+        assertEquals(HttpStatus.NOT_FOUND, inaccessible.getStatus());
+        assertEquals(inaccessible.getStatus(), missing.getStatus());
+        assertEquals("WORKSPACE_NOT_FOUND", inaccessible.getCode());
+        assertEquals(inaccessible.getCode(), missing.getCode());
+    }
+
+    @Test
+    void changingNameOrNotationPreservesPreferredKeys() {
+        service.changePreferredKeys(workspaceId, owner.id(), List.of("D", "Bm"));
+        service.updateSettings(workspaceId, owner.id(), "Pervadinta", OutputNotation.FLATS);
+
+        entityManager.flush();
+        entityManager.clear();
+        Workspace stored = workspaces.findById(workspaceId).orElseThrow();
+        assertEquals(Set.of("D", "Bm"), stored.getPreferredKeys());
+        assertEquals("Pervadinta", stored.getName());
+        assertEquals(OutputNotation.FLATS, stored.getNotation());
     }
 }

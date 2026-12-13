@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=6">
     <title>Natomanija</title>
 </head>
 <body>
@@ -88,15 +88,24 @@
             <fieldset id="workspace-content" disabled>
                 <legend class="visually-hidden">Pasirinktos erdvės turinys</legend>
                 <section id="workspace-settings-panel" class="panel workspace-panel" hidden>
-                    <h2 id="workspace-name-title">Erdvės pavadinimas</h2>
-                    <form id="workspace-name-form" class="library-picker" aria-labelledby="workspace-name-title">
-                        <div class="field">
-                            <label for="workspace-name">Pavadinimas</label>
-                            <input id="workspace-name" name="name" maxlength="100" required>
-                        </div>
-                        <button type="submit">Išsaugoti pavadinimą</button>
-                    </form>
-                    <p id="workspace-name-status" class="status" aria-live="polite"></p>
+                    <details id="workspace-settings">
+                        <summary id="workspace-settings-title">Erdvės nustatymai</summary>
+                        <form id="workspace-settings-form" aria-labelledby="workspace-settings-title">
+                            <div class="field">
+                                <label for="workspace-name">Pavadinimas</label>
+                                <input id="workspace-name" name="name" maxlength="100" required>
+                            </div>
+                            <div class="field">
+                                <label for="output-notation">Rezultato rašyba</label>
+                                <select id="output-notation" name="outputNotation">
+                                    <option value="SHARPS">Diezais (#)</option>
+                                    <option value="FLATS">Bemoliais (b)</option>
+                                </select>
+                            </div>
+                            <button type="submit">Išsaugoti nustatymus</button>
+                        </form>
+                        <p id="workspace-settings-status" class="status" aria-live="polite"></p>
+                    </details>
                 </section>
 
 
@@ -209,6 +218,6 @@
     </div>
 </main>
 <script src="auth.js?v=3"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

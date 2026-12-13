@@ -3,6 +3,9 @@ package org.example.workspace;
 
 import jakarta.persistence.*;
 
+import java.util.HashSet;
+import java.util.Set;
+
 @Entity
 @Table(name = "workspaces")
 public class Workspace {
@@ -14,6 +17,12 @@ public class Workspace {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
     private OutputNotation notation = OutputNotation.SHARPS;
+
+    @ElementCollection
+    @CollectionTable(name = "workspace_preferred_keys", joinColumns = @JoinColumn(name = "workspace_id"),
+            uniqueConstraints = @UniqueConstraint(name = "uk_workspace_preferred_key", columnNames = {"workspace_id", "key_name"}))
+    @Column(name = "key_name", nullable = false, length = 3)
+    private Set<String> preferredKeys = new HashSet<>();
 
     public Workspace() {
     }
@@ -45,5 +54,14 @@ public class Workspace {
 
     public void setNotation(OutputNotation notation) {
         this.notation = notation;
+    }
+
+    public Set<String> getPreferredKeys() {
+        return Set.copyOf(preferredKeys);
+    }
+
+    public void setPreferredKeys(Set<String> keys) {
+        preferredKeys.clear();
+        preferredKeys.addAll(keys);
     }
 }

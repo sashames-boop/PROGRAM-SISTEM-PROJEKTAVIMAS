@@ -4,14 +4,18 @@ import org.example.auth.CurrentUserService;
 import org.example.controller.LibraryException;
 import org.example.library.User;
 import org.example.library.UserRepository;
+import org.example.transposition.Transposition;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 @Service
 @Transactional(readOnly = true)
@@ -20,6 +24,7 @@ public class WorkspaceService {
     private final UserRepository users;
     private final WorkspaceAccess access;
     private final CurrentUserService currentUser;
+    private final Transposition transposition = new Transposition();
 
     public WorkspaceService(WorkspaceMembershipRepository memberships, UserRepository users,
                             WorkspaceAccess access, CurrentUserService currentUser) {
@@ -69,6 +74,25 @@ public class WorkspaceService {
         if (trimmedName != null) workspace.setName(trimmedName);
         if (notation != null) workspace.setNotation(notation);
         return WorkspaceResponse.from(membership);
+    }
+
+    @Transactional
+    public Set<String> changePreferredKeys(Long workspaceId, Long userId, Collection<String> keys) {
+        Workspace workspace = access.requireOwner(workspaceId, userId).getWorkspace();
+        if (keys == null) throw new IllegalArgumentException("Tonacijų rinkinys nepateiktas. Norėdami išvalyti pasirinkimą, pateikite tuščią sąrašą.");
+
+        Set<String> normalized = new HashSet<>();
+        for (String key : keys) {
+            if (key == null || key.isBlank() || key.trim().length() > 3) {
+                throw new IllegalArgumentException("Kiekviena patogi tonacija turi būti atpažįstama tonacija, pvz., C arba Am.");
+            }
+            String trimmed = key.trim();
+            normalized.add(transposition.transpose(trimmed, trimmed, trimmed));
+        }
+
+        // Pirmiausia patikrinamas visas rinkinys, tik tada keičiama JPA kolekcija.
+        workspace.setPreferredKeys(normalized);
+        return workspace.getPreferredKeys();
     }
 
     public List<MemberResponse> getMembers(Long workspaceId, Long userId) {

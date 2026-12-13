@@ -16,9 +16,11 @@ const memberForm = document.getElementById('member-form');
 const memberStatus = document.getElementById('member-status');
 const memberList = document.getElementById('member-list');
 const workspaceSettingsPanel = document.getElementById('workspace-settings-panel');
-const workspaceNameForm = document.getElementById('workspace-name-form');
+const workspaceSettings = document.getElementById('workspace-settings');
+const workspaceSettingsForm = document.getElementById('workspace-settings-form');
 const workspaceNameInput = document.getElementById('workspace-name');
-const workspaceNameStatus = document.getElementById('workspace-name-status');
+const outputNotationInput = document.getElementById('output-notation');
+const workspaceSettingsStatus = document.getElementById('workspace-settings-status');
 let workspaces = [];
 let activeWorkspace = null;
 let libraryVersion = 0;
@@ -51,8 +53,9 @@ function resetLibrary() {
     ownerPanel.hidden = true;
     membersPanel.hidden = true;
     workspaceSettingsPanel.hidden = true;
-    workspaceNameForm.reset();
-    showStatus(workspaceNameStatus, '');
+    workspaceSettings.open = false;
+    workspaceSettingsForm.reset();
+    showStatus(workspaceSettingsStatus, '');
     newSongForm.reset();
     memberForm.reset();
     searchForm.reset();
@@ -101,8 +104,9 @@ async function openWorkspace() {
     const version = ++libraryVersion;
     activeWorkspace = selected;
     workspaceSettingsPanel.hidden = true;
-    workspaceNameForm.reset();
-    showStatus(workspaceNameStatus, '');
+    workspaceSettings.open = false;
+    workspaceSettingsForm.reset();
+    showStatus(workspaceSettingsStatus, '');
     songList.replaceChildren();
     memberList.replaceChildren();
     ownerPanel.hidden = true;
@@ -126,6 +130,7 @@ async function openWorkspace() {
         activeWorkspace = workspace;
         workspaceSettingsPanel.hidden = workspace.role !== 'OWNER';
         workspaceNameInput.value = workspace.name;
+        outputNotationInput.value = workspace.outputNotation;
         ownerPanel.hidden = workspace.role !== 'OWNER';
         membersPanel.hidden = workspace.role !== 'OWNER';
         renderSongs(songs);
@@ -147,24 +152,26 @@ workspaceSelect.addEventListener('change', () => {
     if (!libraryBusy) openWorkspace();
 });
 
-workspaceNameForm.addEventListener('submit', async event => {
+workspaceSettingsForm.addEventListener('submit', async event => {
     event.preventDefault();
-    if (libraryBusy || !activeWorkspace || activeWorkspace.role !== 'OWNER' || !workspaceNameForm.reportValidity()) return;
+    if (libraryBusy || !activeWorkspace || activeWorkspace.role !== 'OWNER' || !workspaceSettingsForm.reportValidity()) return;
     const name = workspaceNameInput.value;
+    const outputNotation = outputNotationInput.value;
     const version = libraryVersion;
     setLibraryBusy(true);
-    showStatus(workspaceNameStatus, 'Išsaugoma...', 'pending');
+    showStatus(workspaceSettingsStatus, 'Išsaugoma...', 'pending');
     try {
-        const updated = await apiRequest(workspacePath(), { method: 'PATCH', body: { name } });
+        const updated = await apiRequest(workspacePath(), { method: 'PATCH', body: { name, outputNotation } });
         if (version !== libraryVersion) return;
         activeWorkspace = updated;
         workspaces = workspaces.map(workspace => workspace.id === updated.id ? updated : workspace);
         const option = Array.from(workspaceSelect.options).find(option => option.value === String(updated.id));
         if (option) option.textContent = workspaceLabel(updated);
         workspaceNameInput.value = updated.name;
-        showStatus(workspaceNameStatus, 'Pavadinimas išsaugotas.', 'success');
+        outputNotationInput.value = updated.outputNotation;
+        showStatus(workspaceSettingsStatus, 'Nustatymai išsaugoti. Pasirinkta rašyba bus taikoma kitam transponavimui.', 'success');
     } catch (error) {
-        if (version === libraryVersion) showStatus(workspaceNameStatus, error.message, 'error');
+        if (version === libraryVersion) showStatus(workspaceSettingsStatus, error.message, 'error');
     } finally {
         if (version === libraryVersion) setLibraryBusy(false);
     }
