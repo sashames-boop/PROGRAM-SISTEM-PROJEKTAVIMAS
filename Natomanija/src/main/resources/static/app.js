@@ -26,6 +26,22 @@ let workspaces = [];
 let activeWorkspace = null;
 let libraryVersion = 0;
 let libraryBusy = false;
+const scoreDialog = document.getElementById('score-dialog');
+const scoreFrame = document.getElementById('score-frame');
+const scoreDownload = document.getElementById('score-download');
+let scoreUrl = null;
+
+function closeScoreViewer() {
+    scoreDialog.close();
+    scoreFrame.removeAttribute('src');
+    scoreDownload.removeAttribute('href');
+    document.getElementById('score-title').textContent = 'Kūrinio PDF';
+    if (scoreUrl) URL.revokeObjectURL(scoreUrl);
+    scoreUrl = null;
+}
+
+document.getElementById('score-close').addEventListener('click', closeScoreViewer);
+scoreDialog.addEventListener('cancel', event => { event.preventDefault(); closeScoreViewer(); });
 
 function workspacePath(id = activeWorkspace.id) {
     return `/api/workspaces/${id}`;
@@ -53,6 +69,7 @@ function setLibraryBusy(busy) {
 }
 
 function resetLibrary() {
+    closeScoreViewer();
     libraryVersion++;
     activeWorkspace = null;
     workspaces = [];
@@ -98,7 +115,6 @@ async function loadWorkspaces(preferredId) {
         if (workspaces.some(workspace => String(workspace.id) === String(preferredId))) {
             workspaceSelect.value = preferredId;
         }
-        // openWorkspace turi savo versiją ir užbaigia laukimo būseną.
         await openWorkspace();
     } catch (error) {
         if (version === libraryVersion) showStatus(libraryStatus, error.message, 'error');
@@ -110,6 +126,7 @@ async function loadWorkspaces(preferredId) {
 async function openWorkspace() {
     const selected = workspaces.find(workspace => String(workspace.id) === workspaceSelect.value);
     if (!selected) return;
+    closeScoreViewer();
     const version = ++libraryVersion;
     activeWorkspace = selected;
     workspaceSettingsPanel.hidden = true;
@@ -241,7 +258,7 @@ newSongForm.addEventListener('submit', async event => {
     }
 });
 
-// Naudotojo tekstas visur įrašomas per textContent arba value, o ne innerHTML.
+
 function createField(caption, name, value, type = 'text') {
     const label = document.createElement('label');
     label.textContent = caption;
@@ -265,6 +282,7 @@ function createSongItem(song) {
     const chords = document.createElement('p');
     chords.textContent = `Akordai: ${song.progression || 'Nepridėti'}`;
     item.append(title, description, chords);
+    item.append(createScoreSection(song));
 
     if (activeWorkspace.role === 'OWNER') {
         const details = document.createElement('details');
@@ -383,6 +401,106 @@ function createSongItem(song) {
     return item;
 }
 
+function createScoreSection(song) {
+    const section = document.createElement('div');
+    section.className = 'song-score';
+    const caption = document.createElement('p');
+    caption.textContent = song.hasScore ? `PDF: ${song.scoreOriginalName}` : 'PDF nepridėtas.';
+    const status = document.createElement('p');
+    status.className = 'status';
+    status.setAttribute('aria-live', 'polite');
+    section.append(caption);
+    const path = workspacePath() + `/songs/${song.id}/score`;
+
+    if (song.hasScore) {
+        const view = document.createElement('button');
+        view.type = 'button';
+        view.textContent = 'Peržiūrėti PDF';
+        view.addEventListener('click', async () => {
+            if (libraryBusy) return;
+            const version = libraryVersion;
+            setLibraryBusy(true);
+            showStatus(status, 'PDF atidaromas...', 'pending');
+            try {
+                const blob = await apiBlob(path);
+                if (version !== libraryVersion) return;
+                closeScoreViewer();
+                scoreUrl = URL.createObjectURL(blob);
+                scoreFrame.src = scoreUrl;
+                scoreDownload.href = scoreUrl;
+                scoreDownload.download = song.scoreOriginalName;
+                document.getElementById('score-title').textContent = song.title;
+                scoreDialog.showModal();
+                showStatus(status, '');
+            } catch (error) {
+                if (version === libraryVersion) showStatus(status, error.message, 'error');
+            } finally {
+                if (version === libraryVersion) setLibraryBusy(false);
+            }
+        });
+        section.append(view);
+    }
+
+    if (activeWorkspace.role === 'OWNER') {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = song.hasScore ? 'Pakeisti arba pašalinti PDF' : 'Pridėti PDF';
+        const form = document.createElement('form');
+        form.className = 'score-upload';
+        const label = createField('PDF failas (iki 10 MiB)', 'file', '', 'file');
+        const fileInput = label.querySelector('input');
+        fileInput.accept = '.pdf,application/pdf';
+        fileInput.required = true;
+        const upload = document.createElement('button');
+        upload.type = 'submit';
+        upload.textContent = song.hasScore ? 'Pakeisti PDF' : 'Įkelti PDF';
+        form.append(label, upload);
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (libraryBusy || !form.reportValidity()) return;
+            if (fileInput.files[0].size > 10 * 1024 * 1024) {
+                showStatus(status, 'PDF negali viršyti 10 MiB.', 'error');
+                return;
+            }
+            const body = new FormData(form);
+            const version = libraryVersion;
+            setLibraryBusy(true);
+            showStatus(status, 'PDF įkeliamas...', 'pending');
+            try {
+                await apiRequest(path, { method: 'PUT', body });
+                if (version === libraryVersion) await refreshSongs(version);
+            } catch (error) {
+                if (version === libraryVersion) showStatus(status, error.message, 'error');
+            } finally {
+                if (version === libraryVersion) setLibraryBusy(false);
+            }
+        });
+        details.append(summary, form);
+        if (song.hasScore) {
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.textContent = 'Pašalinti PDF';
+            remove.addEventListener('click', async () => {
+                if (libraryBusy || !confirm(`Pašalinti kūrinio „${song.title}“ PDF?`)) return;
+                const version = libraryVersion;
+                setLibraryBusy(true);
+                try {
+                    await apiRequest(path, { method: 'DELETE' });
+                    if (version === libraryVersion) await refreshSongs(version);
+                } catch (error) {
+                    if (version === libraryVersion) showStatus(status, error.message, 'error');
+                } finally {
+                    if (version === libraryVersion) setLibraryBusy(false);
+                }
+            });
+            details.append(remove);
+        }
+        section.append(details);
+    }
+    section.append(status);
+    return section;
+}
+
 function renderMembers(members) {
     memberList.replaceChildren();
     for (const member of members) {
@@ -437,7 +555,7 @@ memberForm.addEventListener('submit', async event => {
     }
 });
 
-// Rankinis transponavimas priklauso pasirinktai erdvei.
+
 const stepForm = document.getElementById('transpose-form');
 const stepsInput = document.getElementById('steps');
 const stepResult = document.getElementById('result');

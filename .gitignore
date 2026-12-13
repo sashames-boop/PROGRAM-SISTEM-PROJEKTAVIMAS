@@ -49,3 +49,7 @@ build/
 
 # Logs
 *.log
+
+# Local uploaded scores
+/data/
+/Natomanija/data/

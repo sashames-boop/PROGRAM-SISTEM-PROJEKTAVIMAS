@@ -1,4 +1,4 @@
-// Registracija ir JWT prisijungimas. Bibliotekos funkcijos aprašytos app.js.
+// Registracija ir JWT prisijungimas
 const authView = document.getElementById('auth-view');
 const appView = document.getElementById('app-view');
 const loginPanel = document.getElementById('login-panel');
@@ -54,31 +54,39 @@ function setLoginBusy(busy) {
     loginForm.setAttribute('aria-busy', String(busy));
 }
 
-// Visos prisijungusio naudotojo užklausos naudoja tą pačią JWT antraštę ir 401 apdorojimą.
-async function apiRequest(path, options = {}) {
+async function apiResponse(path, options = {}) {
     const token = sessionStorage.getItem(accessTokenKey);
     const version = sessionVersion;
     const headers = { ...options.headers, Authorization: `Bearer ${token || ''}` };
     let body = options.body;
-    if (body !== undefined) {
+    if (body !== undefined && !(body instanceof FormData)) {
         headers['Content-Type'] = 'application/json';
         body = JSON.stringify(body);
     }
     const response = await fetch(path, { ...options, headers, body });
-    // Pavėlavęs senos paskyros atsakymas neturi pakeisti naujo prisijungimo vaizdo.
+
     if (version !== sessionVersion) throw new Error('Užklausa nebeaktuali.');
     if (response.status === 401) {
         endSession('Prisijungimas nebegalioja. Prisijunkite iš naujo.', 'error');
         throw new Error('Prisijunkite iš naujo.');
     }
-    if (response.status === 204) return null;
-    const data = await response.json();
     if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
         const error = new Error(data.message || 'Užklausos nepavyko atlikti.');
         error.status = response.status;
         throw error;
     }
-    return data;
+    return response;
+}
+
+async function apiRequest(path, options = {}) {
+    const response = await apiResponse(path, options);
+    return response.status === 204 ? null : response.json();
+}
+
+async function apiBlob(path) {
+    const response = await apiResponse(path);
+    return response.blob();
 }
 
 showRegistrationButton.addEventListener('click', () => {

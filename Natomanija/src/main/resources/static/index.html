@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
     <title>Natomanija</title>
 </head>
 <body>
@@ -258,7 +258,15 @@
         </aside>
     </div>
 </main>
-<script src="auth.js?v=3"></script>
-<script src="app.js?v=8"></script>
+<dialog id="score-dialog" aria-labelledby="score-title">
+    <div class="score-toolbar">
+        <h2 id="score-title">Kūrinio PDF</h2>
+        <a id="score-download">Atsisiųsti PDF</a>
+        <button id="score-close" type="button">Uždaryti</button>
+    </div>
+    <iframe id="score-frame" title="Kūrinio natų PDF"></iframe>
+</dialog>
+<script src="auth.js?v=4"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
