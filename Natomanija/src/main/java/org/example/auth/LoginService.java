@@ -32,7 +32,7 @@ public class LoginService {
         String storedHash = user == null ? null : user.getPasswordHash();
         boolean hasStoredPassword = storedHash != null && !storedHash.isBlank();
 
-        // BCrypt patikros nepraleidžiame ir neradę paskyros su slaptažodžiu.
+
         boolean passwordMatches = passwordService.matches(
                 password, hasStoredPassword ? storedHash : dummyPasswordHash);
 

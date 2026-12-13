@@ -15,11 +15,13 @@ import java.util.List;
 public class LibraryService {
     private final SongRepository songs;
     private final WorkspaceAccess access;
+    private final ScoreService scores;
     private final Transposition transposition = new Transposition();
 
-    public LibraryService(SongRepository songs, WorkspaceAccess access) {
+    public LibraryService(SongRepository songs, WorkspaceAccess access, ScoreService scores) {
         this.songs = songs;
         this.access = access;
+        this.scores = scores;
     }
 
     public List<SongResponse> getSongs(Long workspaceId, Long userId, String query) {
@@ -45,7 +47,7 @@ public class LibraryService {
     @Transactional
     public SongResponse updateSong(Long workspaceId, Long userId, Long songId, SongRequest request) {
         access.requireOwner(workspaceId, userId);
-        Song song = findSong(workspaceId, songId);
+        Song song = findSongForUpdate(workspaceId, songId);
         applyMetadata(song, request);
         return SongResponse.from(song);
     }
@@ -53,12 +55,14 @@ public class LibraryService {
     @Transactional
     public void deleteSong(Long workspaceId, Long userId, Long songId) {
         access.requireOwner(workspaceId, userId);
-        Song song = findSong(workspaceId, songId);
-        // Failų šalinimą prijungsime kartu su saugykla.
-        if (song.getScoreStorageKey() != null) {
-            throw new LibraryException(HttpStatus.CONFLICT, "SCORE_REMOVAL_REQUIRED", "Pirmiausia reikia pašalinti kūrinio PDF.");
-        }
+        Song song = findSongForUpdate(workspaceId, songId);
+        scores.removeStoredScore(song);
         songs.delete(song);
+    }
+
+    private Song findSongForUpdate(Long workspaceId, Long songId) {
+        return songs.findForUpdate(songId, workspaceId).orElseThrow(() ->
+                new LibraryException(HttpStatus.NOT_FOUND, "SONG_NOT_FOUND", "Kūrinys nerastas arba neprieinamas."));
     }
 
     private Song findSong(Long workspaceId, Long songId) {
