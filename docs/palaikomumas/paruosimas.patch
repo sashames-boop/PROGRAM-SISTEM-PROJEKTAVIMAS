@@ -1,0 +1,40 @@
+--- a/Natomanija/src/main/java/org/example/transposition/Transposition.java
++++ b/Natomanija/src/main/java/org/example/transposition/Transposition.java
+@@ -20,6 +20,15 @@
+     public Transposition() {
+         initialize();
+         
++    }
++
++    // Tonacija turi vieną pagrindinę natą ir neprivalomą m; ji nėra akordų seka.
++    public String normalizeKey(String key) {
++        if (key == null || key.isBlank()) {
++            throw new IllegalArgumentException("Tonacija turi būti pateikta.");
++        }
++        String trimmed = key.trim();
++        return mainNotes.get(findNoteIndex(trimmed)) + (trimmed.endsWith("m") ? "m" : "");
+     }
+ 
+     public String transpose(String startKey, String endKey, String progression) {
+--- a/Natomanija/src/main/java/org/example/library/LibraryService.java
++++ b/Natomanija/src/main/java/org/example/library/LibraryService.java
+@@ -106,7 +106,7 @@
+         String artist = optionalText(request.artist(), 255, "Autorius");
+ 
+         String key = optionalText(request.originalKey(), 3, "Tonacija");
+-        if (key != null) key = transposition.transposeByStep(key, 0);
++        if (key != null) key = transposition.normalizeKey(key);
+ 
+         String progression = optionalText(request.progression(), 1000, "Akordų seka");
+         if (progression != null) {
+--- a/Natomanija/src/main/java/org/example/workspace/WorkspaceTranspositionService.java
++++ b/Natomanija/src/main/java/org/example/workspace/WorkspaceTranspositionService.java
+@@ -97,7 +97,7 @@
+         if (key == null || key.isBlank() || key.trim().length() > 3) {
+             throw new IllegalArgumentException("Pateikite tinkamą tonaciją.");
+         }
+-        return transposition.transposeByStep(key.trim(), 0);
++        return transposition.normalizeKey(key);
+     }
+ 
+     private void validateProgression(String progression) {

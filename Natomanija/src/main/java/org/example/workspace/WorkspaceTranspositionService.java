@@ -97,7 +97,7 @@ public class WorkspaceTranspositionService {
         if (key == null || key.isBlank() || key.trim().length() > 3) {
             throw new IllegalArgumentException("Pateikite tinkamą tonaciją.");
         }
-        return transposition.transposeByStep(key.trim(), 0);
+        return transposition.normalizeKey(key);
     }
 
     private void validateProgression(String progression) {

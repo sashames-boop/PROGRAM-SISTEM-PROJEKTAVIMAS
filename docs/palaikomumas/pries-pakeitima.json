@@ -1,0 +1,17 @@
+{
+  "classes": [
+    {
+      "name": "org.example.transpose.TranspositionSlashTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 1,
+      "skipped": 0
+    }
+  ],
+  "tests": 1,
+  "failures": 0,
+  "errors": 1,
+  "skipped": 0,
+  "expected_error_type": "java.lang.IllegalArgumentException",
+  "expected_error_message": "Neatpažintas akordas arba tonacija: C/G"
+}

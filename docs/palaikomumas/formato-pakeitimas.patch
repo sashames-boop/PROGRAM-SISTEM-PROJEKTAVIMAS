@@ -1,0 +1,57 @@
+--- a/Natomanija/src/main/java/org/example/transposition/Transposition.java
++++ b/Natomanija/src/main/java/org/example/transposition/Transposition.java
+@@ -81,27 +81,43 @@
+             throw new IllegalArgumentException("Akordu seka turi būti pateikta.");
+         }
+ 
+-        List<String> notes = new ArrayList<>();
+-        for (String note : progression.trim().split("\\s+")) {
+-            findNoteIndex(note);
+-            notes.add(note);
++        List<String[]> chords = new ArrayList<>();
++        for (String chord : progression.trim().split("\\s+")) {
++            chords.add(parseChord(chord));
+         }
+ 
+         StringBuilder result = new StringBuilder();
+-        for (String note : notes) {
+-            int noteInd = findNoteIndex(note);
+-            int resultInd = Math.floorMod(noteInd + transposition, 12);
+-
++        for (String[] chord : chords) {
+             if (!result.isEmpty()) {
+                 result.append(" ");
+             }
+-            result.append(mainNotes.get(resultInd));
+-            if (note.endsWith("m")) {
+-                result.append("m");
++            result.append(transposeNote(chord[0], transposition));
++            if (chord.length == 2) {
++                result.append("/").append(transposeNote(chord[1], transposition));
+             }
+         }
+ 
+         return result.toString();
++    }
++
++    // Kokybės atributas – palaikomumas: C/G formatas pridedamas tik šiame modulyje.
++    // Akordo pagrindas ir bosinė nata tikrinami atskirai; kiti sluoksniai gauna tą patį String rezultatą.
++    private String[] parseChord(String chord) {
++        String[] parts = chord.split("/", -1);
++        if (parts.length > 2 || (parts.length == 2 && parts[1].endsWith("m"))) {
++            throw new IllegalArgumentException("Neatpažintas akordas: " + chord);
++        }
++        try {
++            for (String part : parts) findNoteIndex(part);
++        } catch (IllegalArgumentException error) {
++            throw new IllegalArgumentException("Neatpažintas akordas: " + chord);
++        }
++        return parts;
++    }
++
++    private String transposeNote(String note, int transposition) {
++        int resultInd = Math.floorMod(findNoteIndex(note) + Math.floorMod(transposition, 12), 12);
++        return mainNotes.get(resultInd) + (note.endsWith("m") ? "m" : "");
+     }
+ 
+     public Integer transpositionIndex(String startKey, String endKey) {

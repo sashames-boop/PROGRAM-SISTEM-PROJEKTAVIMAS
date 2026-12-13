@@ -1,0 +1,13 @@
+{
+  "result": "PASS",
+  "scope": "Local fresh Java process, real browser/HTTP/JWT/PostgreSQL; isolated temporary accounts",
+  "checks": [
+    "Existing key form: C/G -> D/A",
+    "Existing step form: root and bass transposed",
+    "Existing add-song and saved-song forms accept slash progression",
+    "Preferred keys and FLATS apply to bass notes without frontend changes",
+    "Slash chord rejected as originalKey through real HTTP",
+    "Reload preserves original progression and settings"
+  ],
+  "javascript_errors": []
+}

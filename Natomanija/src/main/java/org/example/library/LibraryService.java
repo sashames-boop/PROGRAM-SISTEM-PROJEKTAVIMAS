@@ -106,7 +106,7 @@ public class LibraryService {
         String artist = optionalText(request.artist(), 255, "Autorius");
 
         String key = optionalText(request.originalKey(), 3, "Tonacija");
-        if (key != null) key = transposition.transposeByStep(key, 0);
+        if (key != null) key = transposition.normalizeKey(key);
 
         String progression = optionalText(request.progression(), 1000, "Akordų seka");
         if (progression != null) {

@@ -22,6 +22,15 @@ public class Transposition {
         
     }
 
+    // Tonacija turi vieną pagrindinę natą ir neprivalomą m; ji nėra akordų seka.
+    public String normalizeKey(String key) {
+        if (key == null || key.isBlank()) {
+            throw new IllegalArgumentException("Tonacija turi būti pateikta.");
+        }
+        String trimmed = key.trim();
+        return mainNotes.get(findNoteIndex(trimmed)) + (trimmed.endsWith("m") ? "m" : "");
+    }
+
     public String transpose(String startKey, String endKey, String progression) {
         if (startKey == null || endKey == null || progression == null || progression.isBlank()) {
             throw new IllegalArgumentException("Tonacijos ir akordų seka turi būti pateiktos.");
@@ -29,8 +38,6 @@ public class Transposition {
 
         startKey = startKey.trim();
         endKey = endKey.trim();
-        int startInd = findNoteIndex(startKey);
-        int endInd = findNoteIndex(endKey);
 
         if (startKey.endsWith("m") != endKey.endsWith("m")) {
             throw new IllegalArgumentException("Mažorinės ir minorinės tonacijos tarpusavyje netransponuojamos.");
@@ -72,27 +79,42 @@ public class Transposition {
             throw new IllegalArgumentException("Akordu seka turi būti pateikta.");
         }
 
-        List<String> notes = new ArrayList<>();
-        for (String note : progression.trim().split("\\s+")) {
-            findNoteIndex(note);
-            notes.add(note);
+        List<String[]> chords = new ArrayList<>();
+        for (String chord : progression.trim().split("\\s+")) {
+            chords.add(parseChord(chord));
         }
 
         StringBuilder result = new StringBuilder();
-        for (String note : notes) {
-            int noteInd = findNoteIndex(note);
-            int resultInd = Math.floorMod(noteInd + transposition, 12);
-
+        for (String[] chord : chords) {
             if (!result.isEmpty()) {
                 result.append(" ");
             }
-            result.append(mainNotes.get(resultInd));
-            if (note.endsWith("m")) {
-                result.append("m");
+            result.append(transposeNote(chord[0], transposition));
+            if (chord.length == 2) {
+                result.append("/").append(transposeNote(chord[1], transposition));
             }
         }
 
         return result.toString();
+    }
+
+    // Kokybes atributui – palaikomumas C/G formatas
+    private String[] parseChord(String chord) {
+        String[] parts = chord.split("/", -1);
+        if (parts.length > 2 || (parts.length == 2 && parts[1].endsWith("m"))) {
+            throw new IllegalArgumentException("Neatpažintas akordas: " + chord);
+        }
+        try {
+            for (String part : parts) findNoteIndex(part);
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException("Neatpažintas akordas: " + chord);
+        }
+        return parts;
+    }
+
+    private String transposeNote(String note, int transposition) {
+        int resultInd = Math.floorMod(findNoteIndex(note) + Math.floorMod(transposition, 12), 12);
+        return mainNotes.get(resultInd) + (note.endsWith("m") ? "m" : "");
     }
 
     public Integer transpositionIndex(String startKey, String endKey) {
