@@ -229,6 +229,9 @@ summary { cursor: pointer; color: var(--accent-dark); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .song-score { margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.progress-form { margin: 14px 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.progress-updated { color: var(--muted); }
+.progress-updated:empty { display: none; }
 .song-score > p:first-child { margin-top: 0; }
 .score-upload { margin: 12px 0; }
 input[type="file"] { max-width: 100%; font-size: 13px; }

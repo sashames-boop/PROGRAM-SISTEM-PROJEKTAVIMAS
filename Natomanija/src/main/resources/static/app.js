@@ -282,6 +282,7 @@ function createSongItem(song) {
     const chords = document.createElement('p');
     chords.textContent = `Akordai: ${song.progression || 'Nepridėti'}`;
     item.append(title, description, chords);
+    item.append(createProgressForm(song));
     item.append(createScoreSection(song));
 
     if (activeWorkspace.role === 'OWNER') {
@@ -399,6 +400,57 @@ function createSongItem(song) {
         }
     });
     return item;
+}
+
+function createProgressForm(song) {
+    const form = document.createElement('form');
+    form.className = 'progress-form';
+    const label = document.createElement('label');
+    label.textContent = 'Mano mokymosi būsena';
+    const select = document.createElement('select');
+    select.name = 'learningStatus';
+    for (const [value, caption] of [['', 'Nepasirinkta'], ['PLANNED', 'Planuoju mokytis'], ['LEARNING', 'Mokausi'], ['LEARNED', 'Išmokta']]) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = caption;
+        select.append(option);
+    }
+    label.append(select);
+    const save = document.createElement('button');
+    save.type = 'submit';
+    save.textContent = 'Išsaugoti būseną';
+    const updated = document.createElement('small');
+    updated.className = 'progress-updated';
+    const message = document.createElement('p');
+    message.className = 'status';
+    message.setAttribute('aria-live', 'polite');
+    function showProgress(data) {
+        select.value = data.learningStatus || '';
+        updated.textContent = data.progressUpdatedAt ? 'Atnaujinta: ' + new Date(data.progressUpdatedAt).toLocaleString('lt-LT') : '';
+    }
+    showProgress(song);
+    form.append(label, save, updated, message);
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (libraryBusy) return;
+        const status = select.value;
+        const version = libraryVersion;
+        setLibraryBusy(true);
+        showStatus(message, 'Išsaugoma...', 'pending');
+        try {
+            const data = await apiRequest(workspacePath() + `/songs/${song.id}/progress`, {
+                method: status ? 'PUT' : 'DELETE', body: status ? { status } : undefined
+            });
+            if (version !== libraryVersion) return;
+            showProgress(data || {});
+            showStatus(message, status ? 'Mokymosi būsena išsaugota.' : 'Mokymosi būsena išvalyta.', 'success');
+        } catch (error) {
+            if (version === libraryVersion) showStatus(message, error.message, 'error');
+        } finally {
+            if (version === libraryVersion) setLibraryBusy(false);
+        }
+    });
+    return form;
 }
 
 function createScoreSection(song) {
