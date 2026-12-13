@@ -53,6 +53,16 @@ public class WorkspaceService {
         return WorkspaceResponse.from(membership);
     }
 
+    @Transactional
+    public WorkspaceResponse changeOutputNotation(Long workspaceId, Long userId, OutputNotation notation) {
+        WorkspaceMembership membership = access.requireOwner(workspaceId, userId);
+        if (notation == null) {
+            throw new IllegalArgumentException("Pasirinkite rezultato rašybą: '#' arba 'b'(C# <-> Bb).");
+        }
+        membership.getWorkspace().setNotation(notation);
+        return WorkspaceResponse.from(membership);
+    }
+
     public List<MemberResponse> getMembers(Long workspaceId, Long userId) {
         access.requireOwner(workspaceId, userId);
         return memberships.findAllByWorkspace_IdOrderById(workspaceId).stream().map(MemberResponse::from).toList();
