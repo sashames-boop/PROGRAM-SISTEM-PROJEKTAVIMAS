@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -16,24 +17,28 @@ public class LibraryService {
     private final SongRepository songs;
     private final WorkspaceAccess access;
     private final ScoreService scores;
+    private final LearningProgressRepository progress;
     private final Transposition transposition = new Transposition();
 
-    public LibraryService(SongRepository songs, WorkspaceAccess access, ScoreService scores) {
+    public LibraryService(SongRepository songs, WorkspaceAccess access, ScoreService scores, LearningProgressRepository progress) {
         this.songs = songs;
         this.access = access;
         this.scores = scores;
+        this.progress = progress;
     }
 
     public List<SongResponse> getSongs(Long workspaceId, Long userId, String query) {
         access.requireMember(workspaceId, userId);
         String search = query == null ? "" : query.trim();
         if (search.length() > 255) throw new IllegalArgumentException("Paieška negali viršyti 255 simbolių.");
-        return songs.search(workspaceId, search).stream().map(SongResponse::from).toList();
+        var bySong = progress.findAllByUser_IdAndSong_Workspace_Id(userId, workspaceId).stream()
+                .collect(Collectors.toMap(item -> item.getSong().getId(), item -> item));
+        return songs.search(workspaceId, search).stream().map(song -> SongResponse.from(song, bySong.get(song.getId()))).toList();
     }
 
     public SongResponse getSong(Long workspaceId, Long userId, Long songId) {
         access.requireMember(workspaceId, userId);
-        return SongResponse.from(findSong(workspaceId, songId));
+        return responseForUser(findSong(workspaceId, songId), userId);
     }
 
     @Transactional
@@ -49,7 +54,29 @@ public class LibraryService {
         access.requireOwner(workspaceId, userId);
         Song song = findSongForUpdate(workspaceId, songId);
         applyMetadata(song, request);
-        return SongResponse.from(song);
+        return responseForUser(song, userId);
+    }
+
+    @Transactional
+    public SongResponse updateProgress(Long workspaceId, Long userId, Long songId, LearningStatus status) {
+        var membership = access.requireMember(workspaceId, userId);
+        Song song = findSongForUpdate(workspaceId, songId);
+        if (status == null) throw new IllegalArgumentException("Pasirinkite mokymosi būseną.");
+        LearningProgress state = progress.findByUser_IdAndSong_Id(userId, songId).orElseGet(() ->
+                new LearningProgress(membership.getUser(), song));
+        state.updateStatus(status);
+        return SongResponse.from(song, progress.save(state));
+    }
+
+    @Transactional
+    public void clearProgress(Long workspaceId, Long userId, Long songId) {
+        access.requireMember(workspaceId, userId);
+        findSongForUpdate(workspaceId, songId);
+        progress.findByUser_IdAndSong_Id(userId, songId).ifPresent(progress::delete);
+    }
+
+    private SongResponse responseForUser(Song song, Long userId) {
+        return SongResponse.from(song, progress.findByUser_IdAndSong_Id(userId, song.getId()).orElse(null));
     }
 
     @Transactional

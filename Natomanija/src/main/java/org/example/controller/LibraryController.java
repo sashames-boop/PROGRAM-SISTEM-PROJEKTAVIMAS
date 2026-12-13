@@ -4,6 +4,7 @@ import org.example.library.SongRequest;
 import org.example.library.SongResponse;
 import org.example.library.LibraryService;
 import org.example.library.ScoreService;
+import org.example.library.LearningStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpHeaders;
@@ -64,6 +65,20 @@ public class LibraryController {
     public void removeScore(@PathVariable Long workspaceId, @PathVariable Long songId, @AuthenticationPrincipal Jwt jwt) {
         scores.remove(workspaceId, Long.valueOf(jwt.getSubject()), songId);
     }
+
+    @PutMapping("/{songId}/progress")
+    public SongResponse updateProgress(@PathVariable Long workspaceId, @PathVariable Long songId, @RequestBody ProgressRequest request, @AuthenticationPrincipal Jwt jwt) {
+        if (request == null) throw new IllegalArgumentException("Pateikite mokymosi būseną.");
+        return library.updateProgress(workspaceId, Long.valueOf(jwt.getSubject()), songId, request.status());
+    }
+
+    @DeleteMapping("/{songId}/progress")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearProgress(@PathVariable Long workspaceId, @PathVariable Long songId, @AuthenticationPrincipal Jwt jwt) {
+        library.clearProgress(workspaceId, Long.valueOf(jwt.getSubject()), songId);
+    }
+
+    public record ProgressRequest(LearningStatus status) { }
 
     @DeleteMapping("/{songId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

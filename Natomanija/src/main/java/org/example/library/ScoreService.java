@@ -22,11 +22,13 @@ public class ScoreService {
     private final SongRepository songs;
     private final WorkspaceAccess access;
     private final ScoreStorage storage;
+    private final LearningProgressRepository progress;
 
-    public ScoreService(SongRepository songs, WorkspaceAccess access, ScoreStorage storage) {
+    public ScoreService(SongRepository songs, WorkspaceAccess access, ScoreStorage storage, LearningProgressRepository progress) {
         this.songs = songs;
         this.access = access;
         this.storage = storage;
+        this.progress = progress;
     }
 
     @Transactional
@@ -39,7 +41,7 @@ public class ScoreService {
         cleanupAfterCompletion(song.getScoreStorageKey(), true);
         song.setScoreStorageKey(newKey);
         song.setScoreOriginalName(displayName(file.getOriginalFilename()));
-        return SongResponse.from(song);
+        return SongResponse.from(song, progress.findByUser_IdAndSong_Id(userId, songId).orElse(null));
     }
 
     public ScoreFile read(Long workspaceId, Long userId, Long songId) {

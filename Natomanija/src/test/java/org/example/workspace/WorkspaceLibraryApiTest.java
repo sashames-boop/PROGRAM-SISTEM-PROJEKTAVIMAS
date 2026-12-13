@@ -29,6 +29,7 @@ class WorkspaceLibraryApiTest {
     @Autowired private WorkspaceRepository workspaces;
     @Autowired private WorkspaceMembershipRepository memberships;
     @Autowired private WorkspaceService workspaceService;
+    @Autowired private LearningProgressRepository progress;
     @Autowired private PlatformTransactionManager transactions;
     private final JsonMapper json = JsonMapper.builder().build();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -86,6 +87,8 @@ class WorkspaceLibraryApiTest {
             assertError(send("POST", path, null, Map.of()), 401, "UNAUTHORIZED");
         }
         assertError(send("PUT", base + "/songs/1", null, Map.of()), 401, "UNAUTHORIZED");
+        assertError(send("PUT", base + "/songs/1/progress", null, Map.of("status", "LEARNING")), 401, "UNAUTHORIZED");
+        assertError(send("DELETE", base + "/songs/1/progress", null, null), 401, "UNAUTHORIZED");
         assertError(send("PATCH", base, null, Map.of("name", "Pakeistas")), 401, "UNAUTHORIZED");
         assertError(send("PATCH", base, null, Map.of("preferredKeys", List.of("D"))), 401, "UNAUTHORIZED");
         assertError(send("DELETE", base + "/songs/1", null, null), 401, "UNAUTHORIZED");
@@ -878,6 +881,134 @@ class WorkspaceLibraryApiTest {
         assertEquals("D", tree(send("POST", path, reader, null), 200).get("endKey").asText());
         sendOk("DELETE", base(owner) + "/members/" + member.membershipId(), owner, null, 204);
         assertError(send("POST", path, reader, null), 404, "WORKSPACE_NOT_FOUND");
+    }
+
+    @Test
+    void progressStartsAbsentAndEachStatusPersistsWithServerTimestamp() throws Exception {
+        Account owner = account();
+        SongResponse song = create(owner, Map.of("title", "Pažangos kūrinys"));
+        String path = base(owner) + "/songs/" + song.id();
+        assertNull(song.learningStatus()); assertNull(song.progressUpdatedAt());
+        assertTrue(tree(send("GET", path, owner, null), 200).get("learningStatus").isNull());
+        assertTrue(tree(send("GET", base(owner) + "/songs", owner, null), 200).get(0).get("progressUpdatedAt").isNull());
+        assertEquals(0, progress.countBySong_Id(song.id()));
+        for (String status : List.of("PLANNED", "LEARNING", "LEARNED")) {
+            var before = java.time.Instant.now().minusSeconds(1);
+            JsonNode updated = tree(send("PUT", path + "/progress", owner,
+                    Map.of("status", status, "updatedAt", "2000-01-01T00:00:00Z")), 200);
+            assertEquals(status, updated.get("learningStatus").asText());
+            var time = java.time.Instant.parse(updated.get("progressUpdatedAt").asText());
+            assertTrue(time.isAfter(before) && time.isBefore(java.time.Instant.now().plusSeconds(1)));
+            assertEquals(updated, tree(send("GET", path, owner, null), 200));
+            assertEquals(updated, tree(send("GET", base(owner) + "/songs?q=pažangos", owner, null), 200).get(0));
+            assertEquals(1, progress.countBySong_Id(song.id()));
+        }
+    }
+
+    @Test
+    void ownerAndReaderSeeOnlyTheirOwnProgressIncludingListsAndSearch() throws Exception {
+        Account owner = account(); Account reader = account(); share(owner, reader);
+        SongResponse song = create(owner, Map.of("title", "Bendras kūrinys"));
+        String path = base(owner) + "/songs/" + song.id();
+        sendOk("PUT", path + "/progress", owner, Map.of("status", "PLANNED"), 200);
+        assertTrue(tree(send("GET", path, reader, null), 200).get("learningStatus").isNull());
+        sendOk("PUT", path + "/progress?userId=" + owner.user().id(), reader,
+                Map.of("status", "LEARNED", "userId", owner.user().id()), 200);
+        for (String suffix : List.of("", "?q=bendras")) {
+            assertEquals("PLANNED", tree(send("GET", base(owner) + "/songs" + suffix, owner, null), 200).get(0).get("learningStatus").asText());
+            assertEquals("LEARNED", tree(send("GET", base(owner) + "/songs" + suffix, reader, null), 200).get(0).get("learningStatus").asText());
+        }
+        assertEquals(2, progress.countBySong_Id(song.id()));
+    }
+
+    @Test
+    void clearingProgressIsIdempotentAndDoesNotClearAnotherUsersState() throws Exception {
+        Account owner = account(); Account reader = account(); share(owner, reader);
+        SongResponse song = create(owner, Map.of("title", "Valymas"));
+        String path = base(owner) + "/songs/" + song.id();
+        sendOk("PUT", path + "/progress", owner, Map.of("status", "LEARNING"), 200);
+        sendOk("PUT", path + "/progress", reader, Map.of("status", "LEARNED"), 200);
+        sendOk("DELETE", path + "/progress?userId=" + owner.user().id(), reader, null, 204);
+        sendOk("DELETE", path + "/progress", reader, null, 204);
+        JsonNode cleared = tree(send("GET", path, reader, null), 200);
+        assertTrue(cleared.get("learningStatus").isNull()); assertTrue(cleared.get("progressUpdatedAt").isNull());
+        assertEquals("LEARNING", tree(send("GET", path, owner, null), 200).get("learningStatus").asText());
+        assertEquals(1, progress.countBySong_Id(song.id()));
+    }
+
+    @Test
+    void progressRequiresCurrentMembershipAndReturnsAfterAccessIsRestored() throws Exception {
+        Account owner = account(); Account reader = account(); Account stranger = account();
+        MemberResponse member = share(owner, reader);
+        SongResponse song = create(owner, Map.of("title", "Prieiga"));
+        String path = base(owner) + "/songs/" + song.id();
+        assertError(send("PUT", path + "/progress", stranger, Map.of("status", "LEARNING")), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("DELETE", path + "/progress", stranger, null), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("PUT", base(reader) + "/songs/" + song.id() + "/progress", reader, Map.of("status", "LEARNING")), 404, "SONG_NOT_FOUND");
+        assertError(send("PUT", base(owner) + "/songs/" + Long.MAX_VALUE + "/progress", reader, Map.of("status", "LEARNING")), 404, "SONG_NOT_FOUND");
+        sendOk("PUT", path + "/progress", reader, Map.of("status", "LEARNING"), 200);
+        sendOk("DELETE", base(owner) + "/members/" + member.membershipId(), owner, null, 204);
+        assertError(send("PUT", path + "/progress", reader, Map.of("status", "LEARNED")), 404, "WORKSPACE_NOT_FOUND");
+        assertError(send("DELETE", path + "/progress", reader, null), 404, "WORKSPACE_NOT_FOUND");
+        share(owner, reader);
+        assertEquals("LEARNING", tree(send("GET", path, reader, null), 200).get("learningStatus").asText());
+    }
+
+    @Test
+    void invalidProgressDoesNotChangeTheSavedState() throws Exception {
+        Account owner = account(); SongResponse song = create(owner, Map.of("title", "Validavimas"));
+        String path = base(owner) + "/songs/" + song.id();
+        sendOk("PUT", path + "/progress", owner, Map.of("status", "LEARNING"), 200);
+        JsonNode before = tree(send("GET", path, owner, null), 200);
+        for (Object invalid : List.of("UNKNOWN", "learning", "", 0, 1, true, Map.of(), List.of("LEARNING"))) {
+            assertEquals(400, send("PUT", path + "/progress", owner, Map.of("status", invalid)).statusCode());
+            assertEquals(before, tree(send("GET", path, owner, null), 200));
+        }
+        for (Map<String, Object> invalid : List.<Map<String, Object>>of(Map.of(), Collections.singletonMap("status", null))) {
+            assertError(send("PUT", path + "/progress", owner, invalid), 400, "VALIDATION_ERROR");
+        }
+        assertEquals(before, tree(send("GET", path, owner, null), 200));
+    }
+
+    @Test
+    void metadataEditingCannotOverwriteProgressAndReturnsCurrentPersonalFields() throws Exception {
+        Account owner = account(); SongResponse song = create(owner, Map.of("title", "Originalas"));
+        String path = base(owner) + "/songs/" + song.id();
+        JsonNode state = tree(send("PUT", path + "/progress", owner, Map.of("status", "LEARNING")), 200);
+        JsonNode edited = tree(send("PUT", path, owner,
+                Map.of("title", "Pakeistas", "learningStatus", "LEARNED", "progressUpdatedAt", "2000-01-01T00:00:00Z")), 200);
+        assertEquals("Pakeistas", edited.get("title").asText());
+        assertEquals(state.get("learningStatus"), edited.get("learningStatus"));
+        assertEquals(state.get("progressUpdatedAt"), edited.get("progressUpdatedAt"));
+    }
+
+    @Test
+    void deletingSongCascadesAllUsersProgress() throws Exception {
+        Account owner = account(); Account reader = account(); share(owner, reader);
+        SongResponse song = create(owner, Map.of("title", "Šalinamas su pažanga"));
+        String path = base(owner) + "/songs/" + song.id();
+        sendOk("PUT", path + "/progress", owner, Map.of("status", "PLANNED"), 200);
+        sendOk("PUT", path + "/progress", reader, Map.of("status", "LEARNED"), 200);
+        assertEquals(2, progress.countBySong_Id(song.id()));
+        sendOk("DELETE", path, owner, null, 204);
+        assertEquals(0, progress.countBySong_Id(song.id()));
+        assertError(send("DELETE", path + "/progress", reader, null), 404, "SONG_NOT_FOUND");
+    }
+
+    @Test
+    void simultaneousProgressUpdatesCreateOnlyOnePersonalRecord() throws Exception {
+        Account owner = account(); SongResponse song = create(owner, Map.of("title", "Vienalaikis įrašymas"));
+        String path = base(owner) + "/songs/" + song.id();
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = executor.submit(() -> { start.await(); return send("PUT", path + "/progress", owner, Map.of("status", "PLANNED")); });
+            var second = executor.submit(() -> { start.await(); return send("PUT", path + "/progress", owner, Map.of("status", "LEARNING")); });
+            start.countDown();
+            assertEquals(200, first.get(20, java.util.concurrent.TimeUnit.SECONDS).statusCode());
+            assertEquals(200, second.get(20, java.util.concurrent.TimeUnit.SECONDS).statusCode());
+        }
+        assertEquals(1, progress.countBySong_Id(song.id()));
+        assertTrue(List.of("PLANNED", "LEARNING").contains(tree(send("GET", path, owner, null), 200).get("learningStatus").asText()));
     }
 
     private Account account() throws Exception {

@@ -133,8 +133,11 @@ class ScoreApiTest {
     @Test
     void metadataEditingAndTranspositionPreservePdf() throws Exception {
         Account owner = account(); SongResponse song = song(owner);
+        send("PUT", base(owner) + "/songs/" + song.id() + "/progress", owner, Map.of("status", "LEARNING"), 200);
         byte[] contents = pdf("First");
-        upload(owner, song.id(), "natos.pdf", contents, 200);
+        JsonNode uploaded = upload(owner, song.id(), "natos.pdf", contents, 200);
+        assertEquals("LEARNING", uploaded.get("learningStatus").asText());
+        assertFalse(uploaded.get("progressUpdatedAt").isNull());
         String key = storageKey(song.id());
         send("PUT", base(owner) + "/songs/" + song.id(), owner,
                 Map.of("title", "Pakeistas", "originalKey", "C", "progression", "C Am F G"), 200);
