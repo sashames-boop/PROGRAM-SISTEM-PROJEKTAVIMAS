@@ -1,293 +1,261 @@
 # Natomanija
 
-Muzikinių kūrinių bibliotekos ir akordų transponavimo internetinės sistemos prototipas. II etapo pagrindinis modulis – akordų transponavimas: vartotojas pateikia akordus, sistema juos patikrina, apskaičiuoja poslinkį ir pateikia rezultatą arba įvesties klaidą.
+Internetinė muzikinių kūrinių bibliotekos ir akordų transponavimo sistema. Kiekvienas naudotojas turi asmeninę erdvę, gali tvarkyti kūrinius ir suteikti kitiems registruotiems žmonėms skaitytojo prieigą.
+
+**Debesijos versija:** [natomanija.onrender.com](https://natomanija.onrender.com). Prisijungus ta pačia paskyra iš skirtingų įrenginių naudojami tie patys debesijos duomenys. Vietinis paleidimas turi atskirą DB ir PDF saugyklą.
+
+## Dokumentacija ir įrodymai
+
+- [III etapo architektūros dokumentas – Word](docs/Natomanija-III-etapo-architektura.docx).
+- [To paties dokumento PDF versija](docs/Natomanija-III-etapo-architektura.pdf).
+- [Palaikomumo bandymas ir išsamūs pakartojimo žingsniai](docs/palaikomumo-bandymas.md).
+- [Bandymo bazė, pakeitimų palyginimai ir faktiniai rezultatai](docs/palaikomumas/).
+- [Pradinis I etapo projektas](Kursinis%201%20etapas.pdf).
 
 ## Galimybės
 
-- Transponuoti akordų seką pasirinktu pustonių skaičiumi arba pagal pradinę ir tikslinę tonaciją.
-- Tikrinti akordų ir tonacijų įvestį, išsaugoti mažorinį arba minorinį akordo tipą.
-- Pasirinkti demonstracinį naudotoją A arba B ir atidaryti jo biblioteką.
-- Pridėti kūrinį, pakeisti jo pavadinimą ir išsaugoti duomenis MySQL.
-- Bibliotekos kūrinio akordus perkelti į transponavimo formą.
-- Atskirti naudotojų kūrinius serverio pusėje, tikrinant kūrinio savininką.
-- Naudoti sąsają kompiuterio arba telefono ekrane.
+- Registracija vardu, el. paštu ir slaptažodžiu; instrumentas neprivalomas. Prisijungiama el. paštu.
+- Asmeninė biblioteka: kūrinių pridėjimas, redagavimas, šalinimas ir paieška pagal pavadinimą / atlikėją.
+- Bendrinimas su jau užsiregistravusiu naudotoju pagal el. paštą. Skaitytojo prieiga suteikiama iš karto, laiškai nesiunčiami.
+- Akordų transponavimas pagal pustonių poslinkį, pradinę / tikslinę tonaciją arba išsaugotą kūrinį.
+- „Pritaikyti man“: artimiausia tinkamos dermės tonacija pagal prisijungusio naudotojo asmeninius nustatymus.
+- Erdvės pavadinimas, patogių tonacijų rinkinys ir rezultato rašyba diezais arba bemoliais.
+- Vienas privatus PDF kūriniui: įkėlimas, pakeitimas, peržiūra, atsisiuntimas ir pašalinimas.
+- Asmeninės mokymosi būsenos: „Planuoju mokytis“, „Mokausi“, „Išmokta“. Jos atskiros ir bendrinamiems kūriniams.
 
-Transponavimo rezultatas pateikiamas peržiūrai. Šis veiksmas nepakeičia bibliotekoje išsaugotų originalių kūrinio akordų ir tonacijos.
+Kūriniui sukurti pakanka pavadinimo. PDF, atlikėją, pradinę tonaciją, akordus ir BPM galima pridėti vėliau. Transponavimui reikia tekstinės akordų sekos; PDF viduje esančios natos netransponuojamos. Originalas DB neperrašomas transponuojant.
 
-## Technologijos ir reikalingi įrankiai
+## Technologijos
 
-| Technologija / įrankis | Versija / paskirtis |
+| Technologija | Paskirtis |
 | --- | --- |
-| Java JDK | 21; kūrimui naudota Microsoft JDK 21.0.13.0.2 |
-| Maven | 3.9.x; kūrimui naudota 3.9.16, galima naudoti IntelliJ integruotą Maven |
-| Spring Boot | 4.0.9 |
-| Spring Web MVC | HTTP API ir integruotas serveris |
-| Spring Data JPA / Hibernate | Duomenų saugojimas ir užklausos |
-| MySQL Server | 8.x; kūrimui naudota 8.0.46 |
-| HTML, CSS, JavaScript | Naršyklės sąsaja, užklausos per `fetch` |
-| JUnit Jupiter / Spring Boot Test | Modulio ir duomenų izoliavimo testai |
-| IntelliJ IDEA | Pasirenkama kūrimo ir paleidimo aplinka |
-| Git | Repozitorijos parsisiuntimas ir versijavimas |
+| Java 21, Maven | Programos kodas ir surinkimas |
+| Spring Boot 4.0.9, Spring Web MVC | REST API, statinė sąsaja ir integruotas serveris |
+| Spring Data JPA / Hibernate | Esybės, ryšiai ir PostgreSQL užklausos |
+| Spring Security, JWT HS256, BCrypt | Autentifikavimas ir slaptažodžių maišos |
+| PostgreSQL 17 | Vietinė DB oficialiame `postgres:17` konteineryje |
+| HTML, CSS, JavaScript | Naršyklės sąsaja ir fetch užklausos |
+| JUnit Jupiter, Spring Boot Test | Modulio, DB ir HTTP testai |
+| Docker Compose | Vietinis programos ir DB paleidimas |
+| Render, Supabase | Debesijos programa, PostgreSQL ir privatūs PDF |
 
-Priklausomybės aprašytos `Natomanija/pom.xml`. Jame papildomai nustatytos `logback.version=1.6.5`, `json-smart.version=2.6.1`, `jackson-bom.version=3.1.8` versijos. Thymeleaf priklausomybė pridėta, tačiau dabartinė sąsaja pateikiama iš statinių HTML, CSS ir JavaScript failų.
+Priklausomybės yra [pom.xml](Natomanija/pom.xml). Docker surinkimui naudojamas Maven su JDK 21, vykdymui – Temurin JRE 21. Sąsajai nereikia Node.js ar npm; Thymeleaf priklausomybė yra, tačiau puslapis pateikiamas iš statinių failų.
 
-Atskiro Node.js, npm ar išorinio web serverio programai paleisti nereikia. MySQL Workbench neprivalomas: duomenų bazę galima sukurti ir MySQL komandų eilutės klientu.
+## Greitas vietinis paleidimas per Docker
 
-## Pradinis paruošimas
+Reikia Git, veikiančio Docker Desktop / Docker Engine su Compose ir interneto pirmam surinkimui. Java, Maven ir PostgreSQL atskirai kompiuteryje diegti nereikia. Windows aplinkoje naudoti Docker Desktop su Linux konteineriais; `docker version` turi parodyti **Client ir Server**.
 
 ### 1. Parsisiųsti projektą
 
 ```powershell
 git clone https://github.com/sashames-boop/PROGRAM-SISTEM-PROJEKTAVIMAS.git
-cd PROGRAM-SISTEM-PROJEKTAVIMAS/Natomanija
+cd PROGRAM-SISTEM-PROJEKTAVIMAS
 ```
 
-Toliau pateiktas Maven komandas vykdyti aplanke `Natomanija`, kuriame yra `pom.xml`. Maven Wrapper projekte dar nepridėtas.
+Jei jau klonuota, pasiimti norimą naujausią versiją su `git pull --ff-only`. Toliau komandas vykdyti repozitorijos šaknyje, kur yra `compose.yaml` ir `Dockerfile`, tame pačiame PowerShell lange.
 
-### 2. Paruošti MySQL
+### 2. Nustatyti vietinius prisijungimo parametrus
 
-Paleisti MySQL serverį. Prisijungus prie jo su savo MySQL naudotoju, vykdyti:
-
-```sql
-CREATE DATABASE IF NOT EXISTS natomanija CHARACTER SET utf8mb4;
-```
-
-Naudotojas turi turėti šios bazės duomenų skaitymo, keitimo ir lentelių kūrimo bei struktūros keitimo teises. Galima naudoti jau kitam vietiniam projektui įdiegtą MySQL serverį.
-
-Lentelių kurti ranka nereikia. Spring Boot paleidimo metu Hibernate jas paruošia pagal Java `@Entity` klases. Naudojama `ddl-auto=update`, todėl išsaugoti duomenys išlieka tarp paleidimų.
-
-### 3. Nustatyti konfigūraciją
-
-Faile `Natomanija/src/main/resources/application.properties` naudojama:
-
-```properties
-spring.datasource.url=jdbc:mysql://localhost:3306/natomanija
-spring.datasource.username=${DB_USER}
-spring.datasource.password=${DB_PASSWORD}
-spring.jpa.hibernate.ddl-auto=update
-```
-
-| Aplinkos kintamasis | Ką nustatyti |
-| --- | --- |
-| `DB_USER` | Savo MySQL naudotojo vardą |
-| `DB_PASSWORD` | To MySQL naudotojo slaptažodį |
-
-Jei MySQL veikia kitu adresu ar prievadu, pakeisti `spring.datasource.url`. Naudoti savo prisijungimo duomenis; tikrų slaptažodžių į Git nekelti. API raktų ir `.env` failo dabartinei konfigūracijai nereikia.
-
-## Paleidimas per IntelliJ IDEA
-
-Šis variantas patogus, jeigu terminale nėra `mvn` komandos.
-
-1. Atidaryti `Natomanija/pom.xml` kaip Maven projektą ir palaukti, kol bus įkeltos priklausomybės.
-2. Projekto SDK ir Maven Runner JRE pasirinkti **Java 21**.
-3. Atidaryti `org.example.Main` ir sukurti jos paleidimo konfigūraciją, jeigu tokios dar nėra.
-4. `Run → Edit Configurations → Main → Environment variables` įrašyti `DB_USER` ir `DB_PASSWORD`.
-5. Paleisti `Main` klasę ir naršyklėje atidaryti [http://localhost:8080](http://localhost:8080).
-
-Programą sustabdyti IntelliJ mygtuku **Stop**. Pirmam paleidimui reikalingas interneto ryšys Maven priklausomybėms atsisiųsti.
-
-## Paleidimas viena komanda per terminalą
-
-Prieš pirmą terminalo paleidimą įdiegti JDK 21 ir Maven, nustatyti `JAVA_HOME` bei įtraukti Maven į `PATH`. Patikrinti:
+Naujai vietinei DB pasirinkti slaptažodį. Sugeneruoti 32 baitų Base64 JWT raktą:
 
 ```powershell
-java -version
-mvn -version
-```
-
-Maven išvestyje taip pat turi būti naudojama Java 21.
-
-PowerShell terminale nustatyti DB prisijungimą. Slaptažodis įvedamas paslėptai:
-
-```powershell
-$env:DB_USER = Read-Host 'MySQL naudotojas'
-$natomanijaDbPassword = Read-Host 'MySQL slaptažodis' -AsSecureString
+$natomanijaDbPassword = Read-Host 'Vietines PostgreSQL DB slaptazodis' -AsSecureString
 $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $natomanijaDbPassword).Password
+
+$natomanijaJwtBytes = New-Object byte[] 32
+$natomanijaRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$natomanijaRandom.GetBytes($natomanijaJwtBytes)
+$natomanijaRandom.Dispose()
+$env:JWT_SECRET = [Convert]::ToBase64String($natomanijaJwtBytes)
 ```
 
-Atlikus šį paruošimą, aplanke `Natomanija` programa paleidžiama viena komanda:
+DB slaptažodį ir JWT raktą išsisaugoti privačiai. `.env` kurti nebūtina. Compose skaito šio terminalo kintamuosius; jis neperskaito IntelliJ Main ar Maven Runner nustatymų. `DB_USER` ir DB vardas šiame variante jau nustatyti kaip `natomanija`.
+
+Jei šiame kompiuteryje DB tomas jau yra, įvesti **jo tikrą esamą slaptažodį**. Pakeitus `DB_PASSWORD` kintamąjį, anksčiau sukurto PostgreSQL naudotojo slaptažodis savaime nepasikeičia.
+
+### 3. Paleisti sistemą
 
 ```powershell
-mvn spring-boot:run
+docker compose up -d --build
+docker compose ps
 ```
 
-Atidaryti [http://localhost:8080](http://localhost:8080). Sustabdyti su `Ctrl+C`.
+Kai `app` ir `db` rodomi kaip **healthy**, atidaryti [http://localhost:8080](http://localhost:8080). Pirmas surinkimas parsisiunčia atvaizdus ir Maven priklausomybes; vėlesni naudojasi podėliu.
 
-Aplinkos kintamieji galioja šiam PowerShell langui ir jo paleidžiamiems procesams. Atidarius naują terminalą, juos nustatyti iš naujo. IntelliJ `Main` konfigūracijos kintamieji automatiškai nepersiduoda terminalui ar Maven užduotims.
+Compose sukuria DB / naudotoją `natomanija`, o Hibernate paruošia lenteles (`ddl-auto=update`). Naujoje DB **užsiregistruoti savo paskyrą**. Papildomai paleisti IntelliJ Main nereikia. Naujam vietiniam paleidimui Supabase raktų ir migracijos SQL nereikia.
 
-## Pavyzdiniai duomenys ir naudotojų atskyrimas
-
-`DemoDataInitializer` paleidžiant programą pagal el. paštą suranda arba sukuria du naudotojus. Jeigu naudotojo biblioteka tuščia, pridedamas jo demonstracinis kūrinys.
-
-| Pasirinkimas | Naudotojas | El. paštas | Pradinis kūrinys | Tonacija | Akordai |
-| --- | --- | --- | --- | --- | --- |
-| A | Naudotojas A | `demo-a@example.com` | Kūrinys A | C | C Am F G |
-| B | Naudotojas B | `demo-b@example.com` | Kūrinys B | G | G Em C D |
-
-Esami pavadinimai ir kūriniai paleidžiant neatstatomi. ID generuoja duomenų bazė, todėl demonstracijoje jų nekoduoti kaip `1` ar `2` – naudoti API grąžintą ID.
-
-Demonstracinis pasirinkimas A/B išsaugo `userId` serverio HTTP sesijoje. Bibliotekos sąrašas atrenkamas pagal `userId`, o atskiras kūrinys ieškomas pagal **kūrinio ID ir naudotojo ID kartu**. Svetimo kūrinio skaitymas ir pavadinimo keitimas atmetami serverio pusėje.
-
-A/B pasirinkimas skirtas duomenų atskyrimo demonstracijai. Registracija ir prisijungimas su slaptažodžiu dar neįgyvendinti; demonstracinį naudotoją galima laisvai pasirinkti.
-
-## Transponavimo taisyklės
-
-- Palaikomi baziniai mažoriniai ir minoriniai akordai, pvz., `C`, `Am`, `F#`, `Bbm`. Akordus atskirti tarpais; rekomenduojama rašyti didžiosiomis natų raidėmis.
-- Priimamas diezų ženklas `#` ir bemolių poros `Db/D♭`, `Eb/E♭`, `Gb/G♭`, `Ab/A♭`, `Bb/B♭`.
-- Išvestyje naudojama seka `C C# D D# E F F# G G# A A# B`, išsaugant minorinę priesagą `m`.
-- Pagal tonaciją transponuojama tarp dviejų mažorinių arba dviejų minorinių tonacijų. Mažoras į minorą ir minoras į mažorą nekeičiamas.
-- Pasirenkamas trumpiausias intervalas 12 pustonių cikle. Vienodo atstumo atveju pasirenkama `+6`.
-- Poslinkio režime galima pateikti teigiamą arba neigiamą sveiką pustonių skaičių.
-- Neatpažintas akordas atmetamas su klaida; dalinis rezultatas negrąžinamas.
-
-## Automatiniai testai
-
-Vykdyti aplanke `Natomanija`, paruošus tą pačią DB konfigūraciją:
+### 4. Sustabdyti, paleisti vėl arba atnaujinti
 
 ```powershell
-mvn test
+# Sustabdyti, išlaikant DB ir PDF
+docker compose stop
+
+# Vėl paleisti su nustatytais aplinkos kintamaisiais
+docker compose up -d
+
+# Po kodo atnaujinimo perkurti atvaizdą
+docker compose up -d --build
+
+# Peržiūrėti paskutines programos žurnalo eilutes
+docker compose logs --tail 60 app
 ```
 
-MySQL turi veikti. Programos HTTP serverio testams paleisti nereikia.
+Atidarius naują terminalą `DB_PASSWORD` ir `JWT_SECRET` nustatyti vėl. Turimas reikšmes galima įvesti nespausdinant jų ekrane:
 
-IntelliJ alternatyva: **Maven → Lifecycle → test**. Šiam variantui `Settings → Build, Execution, Deployment → Build Tools → Maven → Runner` nustatyti Java 21 ir aplinkos kintamuosius `DB_USER`, `DB_PASSWORD`. Atskirą JUnit testą paleidžiant žalia rodykle, šiuos kintamuosius nustatyti tos JUnit konfigūracijos aplinkoje.
-
-| Testų klasė | Skaičius | Kas tikrinama |
-| --- | --- | --- |
-| `TranspositionTest` | 7 | C → E; F# → G su natų ciklo perėjimu; klaidingas `BS`; bemoliai `B♭` ir `B♭m`; trumpiausias intervalas `-3`; pasirinkimas `+6`; mažoro keitimo į minorą atmetimas |
-| `LibraryIsolationTest` | 2 | B nemato A kūrinio sąraše ir negali jo perskaityti; B negali pakeisti A kūrinio pavadinimo, DB išlieka pradinis pavadinimas ir savininkas |
-
-Iš viso dabartiniame kode yra **9 testai**. Sėkmingo paleidimo požymiai: `BUILD SUCCESS`, `Failures: 0`, `Errors: 0`. Ataskaitos sukuriamos `Natomanija/target/surefire-reports/`.
-
-`LibraryIsolationTest` naudoja tikrą sukonfigūruotą MySQL bazę ir `DemoDataInitializer` paruoštus naudotojus. Redagavimo testas sukuria savo testinį kūrinį; jo transakcija po testo atšaukiama. Tai bibliotekos paslaugos integraciniai testai, o ne naršyklės sąsajos testai.
-
-## Demonstravimas atsiskaitymo metu
-
-### 1. Pagrindinė funkcija ir klaidos
-
-1. Atidaryti `http://localhost:8080`.
-2. Poslinkio formoje pateikti `C Am F G` ir `4`. Rezultatas: `E C#m A B`.
-3. Tonacijų formoje pateikti `C` → `A` ir `C Am F G`. Rezultatas: `-3 pustoniai | A F#m D E`.
-4. Pateikti `C` → `F#`. Intervalas turi būti `+6`.
-5. Akordų sekoje įrašyti `BS`. Turi būti pateikta klaida, įvardijanti neteisingą akordą.
-6. Pateikti `C` → `Am`. Turi būti atmestas skirtingų dermių keitimas.
-
-### 2. Biblioteka ir duomenų išsaugojimas
-
-1. Pasirinkti A ir spausti **Atidaryti biblioteką**. Rodomi jo kūriniai, įjungiama pridėjimo forma.
-2. Pridėti kūrinį su pavadinimu, tonacija `C` ir akordais `C Am F G`. Autorius neprivalomas.
-3. Iš naujo atidaryti biblioteką ir patikrinti, kad kūrinys išliko.
-4. Pakeisti kūrinio pavadinimą, spausti **Išsaugoti**, iš naujo atidaryti biblioteką ir patikrinti rezultatą.
-5. Spausti **Pasirinkite transponavimui**, viršutinėje formoje pakeisti tikslinę tonaciją į `E` ir spausti **Transponuoti į pasirinktą tonaciją**. Pradiniai kūrinio duomenys DB nesikeičia.
-6. Atidaryti B biblioteką: A pridėto kūrinio joje neturi būti.
-7. Pabandyti pridėti kūrinį su akordu `BS` arba išsaugoti pavadinimą iš vien tarpų. Turi būti rodoma įvesties klaida.
-
-Pridedant kūrinį privalomi pavadinimas, tonacija ir akordai. Pavadinimui, autoriui ir normalizuotai akordų sekai taikoma 255 simbolių riba. Akordai išsaugomi standartine rašyba su diezais.
-
-### 3. Tiesioginės svetimo kūrinio prieigos atmetimas
-
-Vien sąrašų palyginimo nepakanka serverio patikrai. Toliau pateiktą bloką galima vykdyti F12 konsolėje, atidarius programos puslapį. Jis parenka A kūrinį, persijungia į B, bando jį skaityti ir keisti, tada grįžta į A bei patikrina pavadinimą.
-
-```javascript
-(async () => {
-    async function selectUser(profile) {
-        const response = await fetch('/api/demo/select-user', {
-            method: 'POST',
-            body: new URLSearchParams({ profile })
-        });
-        if (!response.ok) throw new Error(await response.text());
-    }
-
-    await selectUser('A');
-    const list = await fetch('/api/songs');
-    if (!list.ok) throw new Error(await list.text());
-    const [song] = await list.json();
-    if (!song) throw new Error('A biblioteka tuščia.');
-
-    await selectUser('B');
-    const read = await fetch(`/api/songs/${song.id}`);
-    console.log('B skaito A kūrinį; laukiama 404:', read.status);
-
-    const edit = await fetch(`/api/songs/${song.id}/title`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: 'Neleistinas pakeitimas' })
-    });
-    console.log('B keičia A kūrinį; laukiama 404:', edit.status);
-
-    await selectUser('A');
-    const own = await fetch(`/api/songs/${song.id}`);
-    if (!own.ok) throw new Error(await own.text());
-    const unchanged = await own.json();
-    console.log('A skaito savo kūrinį; laukiama 200:', own.status);
-    console.log('Pavadinimas nepakito; laukiama true:',
-        unchanged.title === song.title);
-})().catch(console.error);
+```powershell
+$natomanijaDbPassword = Read-Host 'Esamas DB slaptazodis' -AsSecureString
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $natomanijaDbPassword).Password
+$natomanijaJwtKey = Read-Host 'Esamas JWT_SECRET' -AsSecureString
+$env:JWT_SECRET = [System.Net.NetworkCredential]::new('', $natomanijaJwtKey).Password
+docker compose up -d
 ```
 
-Atmestos užklausos gali būti pažymėtos raudonai naršyklės konsolėje – šiuo atveju laukiama būtent HTTP 404. Po konsolės demonstracijos iš naujo atidaryti A biblioteką, kad sąsaja atitiktų sesijos pasirinkimą.
+Sugeneravus naują JWT raktą DB duomenys lieka, tačiau anksčiau išduoti žetonai nebegalioja – reikia prisijungti iš naujo.
 
-To paties naršyklės profilio skirtukai dalijasi sesijos slapuku. Dviem nepriklausomiems klientų kontekstams naudoti įprastą ir privatų naršyklės langus arba skirtingas naršykles.
+### Prievadai ir duomenys
 
-### 4. Testų rezultatai
+- Programa: `127.0.0.1:8080`. Jei užimta, prieš `up` nustatyti `$env:APP_PORT = '8081'` ir naudoti localhost:8081.
+- DB: `127.0.0.1:5432`. Jei užimta, nustatyti `$env:DB_PORT = '5433'`. Programos konteineris ir toliau jungiasi per `db:5432`.
+- `postgres_data` tome saugoma DB, `score_data` tome – PDF. `stop` ir įprastas `down` juos išlaiko. **`docker compose down -v` pašalina tomus ir jų duomenis**, todėl įprastam sustabdymui jo nenaudoti.
+- Git perduoda kodą, ne vietinius DB / PDF tomus. Kitame kompiuteryje naujas vietinis paleidimas turi atskirus duomenis nuo debesijos ir kitų kompiuterių.
 
-Paleisti `mvn test` arba IntelliJ Maven `test` ir parodyti testų suvestinę: 7 transponavimo testai bei 2 klientų duomenų izoliavimo testai.
+## Paleidimas per IntelliJ ir Maven
 
-## API santrauka
+Šis variantas skirtas kodo kūrimui ir testams. Reikia JDK 21 ir Maven (tinka integruotas IntelliJ). Pagrindinis Docker variantas šių įrankių kompiuteryje nereikalauja.
 
-| Metodas ir adresas | Įvestis | Sėkmės atsakymas |
+1. Repozitorijos šaknyje, nustatę `DB_PASSWORD`, paleisti tik DB: `docker compose up -d db`. Jei Docker `app` jau veikia 8080 prievadu, jį sustabdyti su `docker compose stop app`.
+2. IntelliJ atidaryti `Natomanija/pom.xml` kaip Maven projektą ir pasirinkti Java 21.
+3. Main konfigūracijoje nustatyti `DB_USER=natomanija`, tikrą vietinės DB `DB_PASSWORD` ir Base64 `JWT_SECRET`. Darbinis katalogas – `Natomanija`.
+4. Paleisti [org.example.Main](Natomanija/src/main/java/org/example/Main.java) ir atidaryti localhost:8080.
+
+Numatytas JDBC adresas Main ir testams – `jdbc:postgresql://localhost:5432/natomanija`. Jei DB paskelbta kitu prievadu, atitinkamai nustatyti `SPRING_DATASOURCE_URL`, pvz., `jdbc:postgresql://localhost:5433/natomanija`.
+
+Main ir Maven Runner aplinkos kintamieji nustatomi atskirai. Testams tuos pačius `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` įrašyti ir į Maven Runner. Maven Wrapper projekte nepridėtas; jei terminalas neatpažįsta `mvn`, naudoti IntelliJ Maven langą.
+
+Main PDF katalogas pagal nutylėjimą yra `./data/scores` jo darbiniame kataloge, Docker – atskiras tomas `/app/data/scores`. Pereinant tarp šių variantų su ta pačia DB reikia perkelti ir jos naudojamus PDF arba naudoti vieną pasirinktą saugojimo vietą.
+
+## Naudojimas ir transponavimo taisyklės
+
+1. Užsiregistruoti ir prisijungti. Registracija automatiškai sukuria asmeninę erdvę su OWNER naryste.
+2. Pridėti kūrinį; transponavimui įvesti originalią tonaciją ir tekstinius akordus.
+3. Kūrinio kortelėje pasirinkti tikslinę tonaciją arba spausti „Pritaikyti man“. Rankinės formos yra šoniniame modulyje.
+4. „Erdvės nustatymuose“ išsaugoti patogias tonacijas ir SHARPS / FLATS rašybą. Bendrinamam kūriniui naudojamos **skaitytojo asmeninės patogios tonacijos**, o rašyba – **kūrinio erdvės**.
+5. Prireikus įkelti PDF, pažymėti savo mokymosi būseną ar suteikti kitam registruotam žmogui READER prieigą.
+
+Akordai atskiriami tarpais. Palaikomi baziniai mažoriniai / minoriniai akordai (`C`, `Am`, `F#`, `Bbm`) ir viena bosinė nata po `/` (`C/G`, `Am/E`, `F#/C#`). Priimami `#`, `b` ir bemolio ženklas `♭` standartinėse Db, Eb, Gb, Ab, Bb rašybose. Tarpų vieno `/` akordo viduje nėra; `C/Gm`, `C//G`, `C/G/E` ir septakordai nepalaikomi.
+
+| Įvestis | Veiksmas | Rezultatas SHARPS |
 | --- | --- | --- |
-| `POST /api/transpose` | Formos laukai `progression`, `steps` | 200, transponuota akordų seka |
-| `POST /api/transpose-by-key` | Formos laukai `startKey`, `endKey`, `progression` | 200, intervalas ir akordai |
-| `POST /api/demo/select-user` | Formos laukas `profile=A` arba `profile=B` | 200, naudotojas pasirinktas sesijoje |
-| `GET /api/songs` | Sesija | 200, pasirinkto naudotojo kūrinių JSON sąrašas |
-| `GET /api/songs/{songId}` | Sesija ir kūrinio ID | 200, savas kūrinys |
-| `POST /api/songs` | Sesija ir JSON su `title`, `artist`, `originalKey`, `progression` | 201, sukurtas kūrinys; `artist` neprivalomas |
-| `PATCH /api/songs/{songId}/title` | Sesija ir JSON `{"title":"Naujas pavadinimas"}` | 200, atnaujintas kūrinys |
+| `C Am F G` | C → E | `E C#m A B` |
+| `C Am F G` | C → A | `A F#m D E` |
+| `C/G Am/E F/C G/D` | C → D | `D/A Bm/F# G/D A/E` |
 
-Bibliotekos užklausoms be pasirinkto naudotojo grąžinama **401**. Svetimam arba neegzistuojančiam kūriniui grąžinama **404**. Netinkamai įvesčiai pagal įgyvendintas validavimo taisykles grąžinama **400**. Kūrinio savininkas nustatomas iš sesijos; jo nereikia pateikti JSON užklausoje.
+Parenkama trumpiausia kryptis; vienodų ±6 atveju pasirenkama +6. Mažoro ir minoro tarpusavyje nekeičia. „Pritaikyti man“ renkasi artimiausią tos pačios dermės patogią tonaciją; vienodo atstumo atveju pirmenybė teigiamam poslinkiui. Rinkiniui esant tuščiam ar netinkamos dermės pateikiama klaida – tikslinė tonacija savavališkai neparenkama.
 
-## Projekto struktūra ir atsakomybės
+PDF riba – **10 MiB**. Failai privatūs, peržiūrimi per autentifikuotą programos API. Mokymosi būsena asmeninė net bendrinamam kūriniui. Serverio akordų sekos riba – 1000 simbolių; tonacijų laukuose leidžiama viena tonacija be `/`.
+
+## Testai ir palaikomumo bandymas
+
+Visam rinkiniui reikia veikiančios PostgreSQL DB ir Main / Maven konfigūracijos skyriuje nurodytų kintamųjų. Aplanke `Natomanija`:
+
+```powershell
+mvn verify
+```
+
+IntelliJ: Maven → Lifecycle → verify. Rezultatai rodomi Run lange ir `Natomanija/target/surefire-reports/`. Sėkmė – `BUILD SUCCESS`, `Failures: 0`, `Errors: 0`.
+
+Paskutinėje [užfiksuotoje patikroje](docs/palaikomumas/rezultatai.json) praėjo **192 testai**, 0 failures / errors / skipped. Testai tikrina modulį, autentifikavimą, JWT, DB / narystes, HTTP teises, nustatymus, PDF ir asmeninę pažangą. Jie kuria savus testinius duomenis; ankstesnių demonstracinių paskyrų nereikia.
+
+Tik naujo formato ir jo tonacijų ribų / integracijos testai:
+
+```powershell
+mvn "-Dtest=TranspositionKeyTest,TranspositionSlashTest,SlashChordIntegrationTest" test
+```
+
+Palaikomumo bandymas:
+
+- Prieš formatą atskirtas tonacijos normalizavimas: Transposition ir dvi paslaugų kvietimo vietos. [Paruošimo palyginimas](docs/palaikomumas/paruosimas.patch).
+- Užfiksuota [179 testų bazė](docs/palaikomumas/baze/testu-rezultatai.json). C/G → D/A testas toje bazėje [tikėtinai nesuveikė](docs/palaikomumas/pries-pakeitima.json).
+- Nuo paruoštos bazės [naujam formatui pakeistas tik Transposition](docs/palaikomumas/formato-pakeitimas.patch). Visi 16 originalių testų failų liko nepakeisti; galutinis rinkinys – 192 testai.
+- [Naršyklės patikra](docs/palaikomumas/narsykles-patikra.json) patvirtino esamų formų, bibliotekos ir FLATS veikimą. Testinės paskyros / kūriniai pašalinti, DB įrašų kiekiai prieš ir po sutapo.
+
+Išsami bazės, nesėkmės ir galutinės sėkmės pakartojimo instrukcija yra [bandymo apraše](docs/palaikomumo-bandymas.md#kaip-pakartoti). Bazės kodą laikinai keisti tik atskiroje projekto kopijoje, kaip nurodyta ten.
+
+## SaaS, API ir kodo vietos
+
+Klientas yra **Workspace**, prieiga tikrinama pagal DB saugomą narystę. OWNER tvarko kūrinius, PDF, nustatymus ir narius. READER peržiūri bei transponuoja, bet negali jų keisti. Abi rolės valdo tik savo mokymosi pažangą.
+
+API, išskyrus registracijos ir prisijungimo POST, reikia `Authorization: Bearer <JWT>`. Tapatybė imama iš patikrinto JWT `sub`; rolės ir narystės kiekvienai užklausai tikrinamos DB. JWT galioja 30 minučių, naršyklėje saugomas sessionStorage. API neturi ankstesnės užklausos naudotojo HttpSession būsenos.
+
+Pavyzdys: `POST /api/workspaces/{w}/songs/{s}/transpose-preferred` be JSON kūno. Serveris pats skaito kūrinį, narystę, rašybą ir naudotojo patogias tonacijas. Kitas procesas galėtų aptarnauti tokią užklausą, jei turėtų tą pačią DB, JWT rakto ir bendros failų saugyklos konfigūraciją.
+
+| Ką parodyti | Kodo vieta / įrodymas |
+| --- | --- |
+| Skaičiavimas ir `/` akordų patikra | [Transposition](Natomanija/src/main/java/org/example/transposition/Transposition.java), [modulio testai](Natomanija/src/test/java/org/example/transpose/TranspositionTest.java), [naujo formato testai](Natomanija/src/test/java/org/example/transpose/TranspositionSlashTest.java) |
+| „Pritaikyti man“ nustatymų pritaikymas | [WorkspaceTranspositionService](Natomanija/src/main/java/org/example/workspace/WorkspaceTranspositionService.java) – preferredSong / nearestPreferredKey; [HTTP testas](Natomanija/src/test/java/org/example/workspace/WorkspaceLibraryApiTest.java#L830) |
+| Erdvės izoliacija ir OWNER / READER | [WorkspaceAccess](Natomanija/src/main/java/org/example/workspace/WorkspaceAccess.java), [LibraryService](Natomanija/src/main/java/org/example/library/LibraryService.java), [teisių HTTP testai](Natomanija/src/test/java/org/example/workspace/WorkspaceLibraryApiTest.java#L436) |
+| Skirtingas rezultatas pagal erdvės nustatymą | [OutputNotation](Natomanija/src/main/java/org/example/workspace/OutputNotation.java), [dviejų erdvių testas](Natomanija/src/test/java/org/example/workspace/WorkspaceLibraryApiTest.java#L607) |
+| Stateless saugumo grandinė | [SecurityConfiguration](Natomanija/src/main/java/org/example/auth/SecurityConfiguration.java) – STATELESS ir NullRequestCache |
+| PDF prieiga ir pakeičiama saugykla | [ScoreService](Natomanija/src/main/java/org/example/library/ScoreService.java), [ScoreStorage](Natomanija/src/main/java/org/example/library/ScoreStorage.java), [PDF testai](Natomanija/src/test/java/org/example/library/ScoreApiTest.java) |
+| Asmeninė mokymosi pažanga | [LearningProgress](Natomanija/src/main/java/org/example/library/LearningProgress.java), [LibraryService](Natomanija/src/main/java/org/example/library/LibraryService.java) |
+| Vietinis paleidimas ir aplinkos konfigūracija | [Dockerfile](Dockerfile), [compose.yaml](compose.yaml), [application.properties](Natomanija/src/main/resources/application.properties) |
+
+## Debesijos diegimo pakartojimas
+
+1. Supabase Free projekte paruošti PostgreSQL DB ir **privatų** `scores` bucket su `application/pdf`. Išjungti nereikalingą **Data API**, nes programos lenteles pasiekia Spring per JDBC.
+2. Supabase **Connect → Direct → Session pooler** pasirinkti host, naudotoją ir 5432 prievadą. **Settings → API Keys → Secret keys** pasiimti serverio `sb_secret_...` raktą.
+3. Render **New → Blueprint** prijungti repozitoriją ir jos šaknies [render.yaml](render.yaml). Konfigūracija numato vieną Free Docker web paslaugą Frankfurte; DB ir PDF yra Supabase.
+4. Blueprint formoje įvesti šias reikšmes:
+
+| Render kintamasis | Reikšmė |
+| --- | --- |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<SESSION-POOLER-HOST>:5432/postgres?sslmode=require` |
+| `DB_USER` | Tikslus pooler naudotojas, paprastai `postgres.<project-ref>` |
+| `DB_PASSWORD` | Supabase projekto DB slaptažodis |
+| `SUPABASE_URL` | Projekto `https://<project-ref>.supabase.co` adresas |
+| `SUPABASE_SECRET_KEY` | Serverio `sb_secret_...` raktas |
+
+`<...>` pakeisti savo projekto reikšmėmis. Naudotojo ir slaptažodžio į JDBC URL neįtraukti. `JWT_SECRET` Blueprint sugeneruoja kaip 256 bitų Base64 raktą. `SCORE_STORAGE_TYPE=supabase`, `SUPABASE_BUCKET=scores`, SQL žurnalo išjungimas, Hikari ryšių limitas ir kiti nustatymai jau yra konfigūracijoje. Programos prievadą pateikia Render per `PORT`.
+
+Po sėkmingo diegimo atidaryti paslaugos viešą adresą ir išbandyti registraciją, kūrinį, transponavimą bei PDF. Po naujo commit / push pasirinkti **Manual Deploy → Deploy latest commit** – automatiniai diegimai išjungti. Tikrų DB slaptažodžių, JWT rakto ar Supabase Secret key į Git ir naršyklės kodą nekelti.
+
+Veikimas debesijoje patvirtintas viešomis HTTP patikromis ir registracijos / kūrinio / PDF scenarijais bei prisijungimu iš kito kompiuterio. Išsamūs izoliavimo, nustatymų ir naujo formato testai užfiksuoti vietoje. Prieš demonstraciją atskirai patikrinti konkrečią naujausią Render versiją ir DB / PDF išlikimą po paslaugos perkrovimo; vien sėkmingas puslapio atsidarymas šios savybės neįrodo.
+
+[Render Free](https://render.com/docs/free) po 15 min. be užklausų užmigdo web paslaugą; pirmas atidarymas gali užtrukti apie minutę. [Supabase Free](https://supabase.com/pricing) projektas po savaitės neaktyvumo gali būti pristabdytas. Prieš demonstraciją atidaryti ir patikrinti paslaugą iš anksto.
+
+## Projekto struktūra ir ribojimai
 
 ```text
-Natomanija/
-  pom.xml
-  src/main/java/org/example/
-    Main.java           Spring Boot paleidimas
-    transposition/      Akordų transponavimo logika ir jos HTTP valdiklis
-    controller/         Bibliotekos HTTP API ir sesijos naudotojo pasirinkimas
-    service/            Bibliotekos operacijos, įvesties ir savininko tikrinimas
-    library/            User, Song, repository ir demonstracinių duomenų paruošimas
-  src/main/resources/
-    application.properties
-    static/             index.html, app.js, style.css
-  src/test/java/org/example/
-    transpose/          Transponavimo modulio testai
-    service/            Bibliotekos izoliavimo testai
+Dockerfile, compose.yaml, render.yaml   Surinkimas ir diegimas
+Natomanija/pom.xml                     Maven projektas
+Natomanija/src/main/java/org/example/
+  auth/                               Registracija, prisijungimas ir JWT
+  controller/                         REST valdikliai ir klaidų apdorojimas
+  transposition/                      Nepriklausomas skaičiavimo modulis
+  workspace/                          Erdvės, narystės ir nustatymai
+  library/                            Kūriniai, PDF ir asmeninė pažanga
+Natomanija/src/main/resources/static/  HTML, CSS ir JavaScript
+Natomanija/src/test/java/              Automatiniai testai
+docs/                                 Architektūros dokumentas ir bandymo įrodymai
 ```
 
-Naršyklės `app.js` surenka formų duomenis ir siunčia HTTP užklausas valdikliams. `Transposition` atlieka muzikinius skaičiavimus nepriklausomai nuo naršyklės ir DB. Bibliotekos operacijos vykdomos per `LibraryService`, o repository klasės kreipiasi į MySQL per Spring Data JPA.
+[migrate-library-to-workspaces.sql](scripts/migrate-library-to-workspaces.sql) – vienkartinis senos PostgreSQL struktūros atnaujinimas nuo kūrinio `user_id` į `workspace_id`. Programa jo automatiškai nevykdo. Naujos tuščios DB paleidimui jo nereikia; esamai jau atnaujintai DB jo nekartoti. Jei atnaujinama sena DB, laikytis [atsarginių kopijų ir paruošimo nurodymų pačiame skripte](scripts/migrate-library-to-workspaces.sql).
 
-Išvaizda keičiama `Natomanija/src/main/resources/static/style.css`: spalvos aprašytos `:root` bloke, `--accent` nustato pagrindinių mygtukų spalvą, `.page-header, main` – puslapio plotį, `.transposition-grid` – formų stulpelius, `@media` – išdėstymą mažame ekrane.
+PDF tikrinami baziniai formato požymiai; PDF vidinis natų turinys neatpažįstamas. Automatinio slinkimo, išorinio akordų katalogo importo ir septakordų palaikymo šiame etape nėra. Nepavykus fiziniam PDF valymui po DB transakcijos, registruojama klaida; automatinio pakartotinio valymo nėra. Programa neturi AI funkcijos. AI naudotas kuriant kodą / testus ir dokumentaciją – jo panaudojimas aprašytas architektūros dokumente.
 
 ## Dažniausios problemos
 
-| Problema | Ką daryti |
+| Problema | Ką patikrinti |
 | --- | --- |
-| `mvn` neatpažįstamas | Naudoti IntelliJ Maven langą arba įdiegti Maven ir įtraukti į `PATH` |
-| `release version 21 not supported` | Patikrinti Maven naudojamą JDK: `mvn -version`, `JAVA_HOME` arba Maven Runner JRE |
-| `Access denied for user` | Patikrinti `DB_USER`, `DB_PASSWORD` ir teises prie `natomanija` bazės |
-| `Communications link failure` / `Connection refused` | Paleisti MySQL, patikrinti jo adresą ir prievadą |
-| `Unknown database 'natomanija'` | Sukurti bazę tame MySQL serveryje, į kurį jungiasi programa |
-| `Unable to determine Dialect without JDBC metadata` | Konsolėje rasti ankstesnę JDBC klaidą; tikrinti prisijungimo konfigūraciją ir DB pasiekiamumą |
-| Programa veikia, bet testai neprisijungia prie DB | Atskirai nustatyti DB kintamuosius Maven arba JUnit paleidimo konfigūracijoje |
-| Užimtas 8080 prievadas | Sustabdyti ankstesnį programos procesą |
-| Pakeitimai HTML, JS ar CSS nesimato | Paleisti programą iš naujo ir naršyklėje spausti `Ctrl+F5` |
-| Negalima įvesti naujo kūrinio duomenų | Pasirinkti naudotoją ir sėkmingai atidaryti biblioteką; iki tol forma išjungta |
-| `favicon.ico` grąžina 404 | Skirtuko ikonėlė nepridėta; tai netrukdo programos funkcijoms |
-
-## II etapo apimtis ir tolesni darbai
-
-II etape pateikiamas veikiantis transponavimo scenarijus, klaidų apdorojimas, atskirta programos logika, automatiniai testai ir dviejų demonstracinių naudotojų duomenų atskyrimas. Bibliotekos pridėjimas ir pavadinimo keitimas papildo pagrindinį scenarijų.
-
-PDF natų peržiūra, automatinis slinkimas, progreso sekimas, kūrinių trynimas palikti tolesniam vystymui. Dabartinis paleidimas remiasi vietiniu MySQL.
+| Docker rodo tik Client arba negali prisijungti prie Engine | Paleisti Docker Desktop ir palaukti, kol paruošti Linux konteineriai |
+| `DB_PASSWORD is missing` arba klaida apie DB_PASSWORD | Nustatyti kintamąjį tame pačiame terminale, kuriame vykdomas Compose |
+| `password authentication failed` | Naudoti tikrą esamo DB tomo slaptažodį; vien nauja aplinkos reikšmė jo nepakeičia |
+| Trūksta JWT rakto / netinkamas Base64 | Nustatyti galiojantį JWT_SECRET: Compose terminale arba atitinkamai Main / Maven Runner |
+| 8080 / 5432 užimtas | Naudoti APP_PORT / DB_PORT arba sustabdyti kitą tame prievade veikiančią programą |
+| Nėra komandos `mvn` | Naudoti IntelliJ Maven → Lifecycle → verify; Docker surinkimui vietinio Maven nereikia |
+| Main nemato Compose slaptažodžio | Įrašyti reikiamus kintamuosius atskirai į IntelliJ Main / Maven Runner |
+| Naujoje vietinėje DB neveikia debesijos paskyra | Užsiregistruoti vietoje arba naudoti viešą Render adresą |
+| Veikia senas kodas | Po Git atnaujinimo perkurti Docker atvaizdą; Render rankiniu būdu diegti naują commit |
+| Puslapis rodo senus valdiklius | Perkrauti programą ir naršyklėje paspausti Ctrl+F5 |
+| `Pritaikyti man` nepateikia rezultato | Savo asmeninėje erdvėje išsaugoti tinkamos dermės patogias tonacijas; kūriniui pridėti originalią tonaciją ir akordus |
+| PDF saugykla nepasiekiama | Vietoje tikrinti tomo prieigą; debesijoje – privatų scores bucket, SUPABASE_URL ir serverio Secret key |
