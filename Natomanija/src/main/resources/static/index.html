@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
     <title>Natomanija</title>
 </head>
 <body>
@@ -102,6 +102,47 @@
                                     <option value="FLATS">Bemoliais (b)</option>
                                 </select>
                             </div>
+                            <fieldset class="preferred-keys field-wide" aria-describedby="preferred-keys-hint">
+                                <legend>Patogios tonacijos</legend>
+                                <p id="preferred-keys-hint" class="form-hint">Pažymėkite tonacijas, kuriomis jums patogu groti. Galite palitkti tuščia.</p>
+                                <div class="key-choice-groups">
+                                    <fieldset>
+                                        <legend>Mažorinės</legend>
+                                        <div class="key-choices">
+                                            <label><input type="checkbox" name="preferredKeys" value="C"><span>C</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="C#"><span>C# / Db</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="D"><span>D</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="D#"><span>D# / Eb</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="E"><span>E</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="F"><span>F</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="F#"><span>F# / Gb</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="G"><span>G</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="G#"><span>G# / Ab</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="A"><span>A</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="A#"><span>A# / Bb</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="B"><span>B</span></label>
+                                        </div>
+                                    </fieldset>
+                                    <fieldset>
+                                        <legend>Minorinės</legend>
+                                        <div class="key-choices">
+                                            <label><input type="checkbox" name="preferredKeys" value="Cm"><span>Cm</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="C#m"><span>C#m / Dbm</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="Dm"><span>Dm</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="D#m"><span>D#m / Ebm</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="Em"><span>Em</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="Fm"><span>Fm</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="F#m"><span>F#m / Gbm</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="Gm"><span>Gm</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="G#m"><span>G#m / Abm</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="Am"><span>Am</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="A#m"><span>A#m / Bbm</span></label>
+                                            <label><input type="checkbox" name="preferredKeys" value="Bm"><span>Bm</span></label>
+                                        </div>
+                                    </fieldset>
+                                </div>
+                                <button id="clear-preferred-keys" type="button">Nuimti visas žymas</button>
+                            </fieldset>
                             <button type="submit">Išsaugoti nustatymus</button>
                         </form>
                         <p id="workspace-settings-status" class="status" aria-live="polite"></p>
@@ -218,6 +259,6 @@
     </div>
 </main>
 <script src="auth.js?v=3"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

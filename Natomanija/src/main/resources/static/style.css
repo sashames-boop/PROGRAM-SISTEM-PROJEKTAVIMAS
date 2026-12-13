@@ -156,6 +156,15 @@ input:disabled, textarea:disabled, select:disabled {
 }
 #workspace-settings-form > button { grid-column: 1 / -1; justify-self: start; }
 #workspace-settings > summary { font-weight: 600; }
+.preferred-keys { min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--border); }
+.preferred-keys .form-hint { margin: 0 0 12px; }
+.key-choice-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.key-choice-groups > fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.key-choice-groups legend { padding: 0; margin-bottom: 8px; font-size: 14px; }
+.key-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 4px 12px; }
+.key-choices label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 400; cursor: pointer; }
+.key-choices input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--accent-dark); }
+#clear-preferred-keys { margin-top: 12px; background: var(--background); }
 .status { margin: 12px 0; font-size: 14px; }
 .result-box:not(:empty) {
     margin: 16px 0 0;
@@ -203,6 +212,7 @@ legend { padding: 0 8px; font-weight: 600; }
     #registration-fields, #login-fields { grid-template-columns: 1fr; }
     .transposition-grid, #song-list, #new-song-fields, .library-picker, #workspace-settings-form { grid-template-columns: 1fr; }
     .library-picker { justify-content: stretch; }
+    .key-choice-groups { grid-template-columns: 1fr; }
 }
 
 #workspace-content, #transposition-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
