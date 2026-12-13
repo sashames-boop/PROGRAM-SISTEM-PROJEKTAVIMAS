@@ -33,6 +33,11 @@ public class TranspositionController {
         return transposition.savedSong(workspaceId, Long.valueOf(jwt.getSubject()), songId, request.endKey());
     }
 
+    @PostMapping("/songs/{songId}/transpose-preferred")
+    public TranspositionResponse preferredSong(@PathVariable Long workspaceId, @PathVariable Long songId, @AuthenticationPrincipal Jwt jwt) {
+        return transposition.preferredSong(workspaceId, Long.valueOf(jwt.getSubject()), songId);
+    }
+
     public record StepRequest(String progression, Integer steps) { }
     public record KeyRequest(String progression, String startKey, String endKey) { }
     public record SavedSongRequest(String endKey) { }
