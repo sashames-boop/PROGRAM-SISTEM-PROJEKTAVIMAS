@@ -39,6 +39,20 @@ public class WorkspaceService {
         return WorkspaceResponse.from(access.requireMember(workspaceId, userId));
     }
 
+    @Transactional
+    public WorkspaceResponse renameWorkspace(Long workspaceId, Long userId, String name) {
+        WorkspaceMembership membership = access.requireOwner(workspaceId, userId);
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Erdvės pavadinimas turi būti pateiktas.");
+        }
+        String trimmedName = name.trim();
+        if (trimmedName.length() > 100) {
+            throw new IllegalArgumentException("Erdvės pavadinimas negali viršyti 100 simbolių.");
+        }
+        membership.getWorkspace().setName(trimmedName);
+        return WorkspaceResponse.from(membership);
+    }
+
     public List<MemberResponse> getMembers(Long workspaceId, Long userId) {
         access.requireOwner(workspaceId, userId);
         return memberships.findAllByWorkspace_IdOrderById(workspaceId).stream().map(MemberResponse::from).toList();
