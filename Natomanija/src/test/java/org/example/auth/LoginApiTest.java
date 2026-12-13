@@ -1,6 +1,9 @@
 package org.example.auth;
 
 import org.example.controller.ApiError;
+import org.example.controller.AuthController;
+import org.example.controller.AuthController.LoginRequest;
+import org.example.controller.AuthController.LoginResponse;
 import org.example.library.User;
 import org.example.library.UserRepository;
 import org.example.workspace.Workspace;
@@ -96,7 +99,7 @@ class LoginApiTest {
 
         assertEquals(200, response.statusCode());
         assertJsonContentType(response);
-        LoginResponse body = jsonMapper.readValue(response.body(), LoginResponse.class);
+        LoginResponse body = jsonMapper.readValue(response.body(), AuthController.LoginResponse.class);
         assertEquals("Bearer", body.tokenType());
         assertEquals(1800, body.expiresIn());
         assertNotNull(body.accessToken());
@@ -158,7 +161,7 @@ class LoginApiTest {
         HttpResponse<String> correct = login(requestBody(registered.email(), PASSWORD));
 
         assertEquals(200, correct.statusCode());
-        LoginResponse body = jsonMapper.readValue(correct.body(), LoginResponse.class);
+        LoginResponse body = jsonMapper.readValue(correct.body(), AuthController.LoginResponse.class);
         assertEquals(registered.id(), jwtService.validateAndGetUserId(body.accessToken()));
     }
 
@@ -207,7 +210,7 @@ class LoginApiTest {
     @Test
     void dtoStringRepresentationsHidePasswordsAndAccessTokens() throws Exception {
         UserResponse registered = registerAccount();
-        LoginRequest request = new LoginRequest(registered.email(), PASSWORD);
+        LoginRequest request = new AuthController.LoginRequest(registered.email(), PASSWORD);
         HttpResponse<String> httpResponse = login(jsonMapper.writeValueAsString(request));
         assertEquals(200, httpResponse.statusCode());
         LoginResponse response = jsonMapper.readValue(httpResponse.body(), LoginResponse.class);

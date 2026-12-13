@@ -1,8 +1,9 @@
 package org.example.workspace;
 
-import org.example.auth.LoginResponse;
 import org.example.auth.UserResponse;
 import org.example.controller.ApiError;
+import org.example.controller.AuthController;
+import org.example.controller.AuthController.LoginResponse;
 import org.example.library.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -429,7 +430,7 @@ class WorkspaceLibraryApiTest {
         UserResponse user = json.readValue(sendOk("POST", "/api/auth/register", null,
                 Map.of("name", "Bibliotekos testas", "email", email, "password", PASSWORD), 201), UserResponse.class);
         LoginResponse login = json.readValue(sendOk("POST", "/api/auth/login", null,
-                Map.of("email", email, "password", PASSWORD), 200), LoginResponse.class);
+                Map.of("email", email, "password", PASSWORD), 200), AuthController.LoginResponse.class);
         Account partial = new Account(user, login.accessToken(), null);
         Long workspaceId = tree(send("GET", "/api/workspaces", partial, null), 200).get(0).get("id").asLong();
         return new Account(user, login.accessToken(), workspaceId);

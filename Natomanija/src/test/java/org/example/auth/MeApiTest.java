@@ -1,6 +1,8 @@
 package org.example.auth;
 
 import org.example.controller.ApiError;
+import org.example.controller.AuthController;
+import org.example.controller.AuthController.LoginResponse;
 import org.example.library.UserRepository;
 import org.example.workspace.Workspace;
 import org.example.workspace.WorkspaceMembership;
@@ -252,7 +254,8 @@ class MeApiTest {
         HttpResponse<String> login = post("/api/auth/login",
                 jsonMapper.writeValueAsString(Map.of("email", email, "password", PASSWORD)), "application/json");
         assertEquals(200, login.statusCode());
-        return new Account(user, jsonMapper.readValue(login.body(), LoginResponse.class));
+        Account account = new Account(user, jsonMapper.readValue(login.body(), AuthController.LoginResponse.class));
+        return account;
     }
 
     private HttpResponse<String> get(String path, String token) throws IOException, InterruptedException {
@@ -319,7 +322,7 @@ class MeApiTest {
         return new RowCounts(userRepository.count(), workspaceRepository.count(), membershipRepository.count());
     }
 
-    private record Account(UserResponse user, LoginResponse login) {
+    private record Account(UserResponse user, AuthController.LoginResponse login) {
     }
 
     private record RowCounts(long users, long workspaces, long memberships) {

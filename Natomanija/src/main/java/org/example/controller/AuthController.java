@@ -1,12 +1,10 @@
 package org.example.controller;
 
 import org.example.auth.JwtService;
-import org.example.auth.LoginRequest;
-import org.example.auth.LoginResponse;
 import org.example.auth.LoginService;
-import org.example.auth.RegistrationRequest;
 import org.example.auth.RegistrationService;
 import org.example.auth.UserResponse;
+import org.example.library.IntrumentType;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -48,5 +46,20 @@ public class AuthController {
                 .cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.PRAGMA, "no-cache")
                 .body(response);
+    }
+
+    public record LoginRequest(String email, String password) {
+        @Override
+        public String toString() {return "LoginRequest[email=" + email + ", password=[REDACTED]]";}
+    }
+
+    public record RegistrationRequest(String name, String email, String password, IntrumentType instrument) {
+        @Override
+        public String toString() {return "RegistrationRequest[name=" + name + ", email=" + email + ", password=[REDACTED], instrument=" + instrument + "]";}
+    }
+
+    public record LoginResponse(String accessToken, String tokenType, long expiresIn) {
+        @Override
+        public String toString() {return "LoginResponse[accessToken=[REDACTED], tokenType=" + tokenType + ", expiresIn=" + expiresIn + "]";}
     }
 }
